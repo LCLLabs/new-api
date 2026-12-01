@@ -65,9 +65,15 @@ export type UserBill = {
 export type BillSearch = {
   start?: number
   end?: number
+  userId?: number
   vendorId?: string
   model?: string
   token?: string
   group?: string
   page?: number
+}
+
+export type UserBillSubject = UserBill & {
+  user_id?: number
+  username?: string
 }

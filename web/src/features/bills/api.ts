@@ -18,11 +18,12 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { api } from '@/lib/api'
 
-import type { UserBill } from './types'
+import type { UserBillSubject } from './types'
 
-export async function getUserBill(
+export async function getUserBill(target: {
+  path: '/api/log/self/bill' | '/api/log/bill'
   params: Record<string, string | number>
-): Promise<{ success: boolean; message: string; data: UserBill }> {
-  const res = await api.get('/api/log/self/bill', { params })
+}): Promise<{ success: boolean; message: string; data: UserBillSubject }> {
+  const res = await api.get(target.path, { params: target.params })
   return res.data
 }

@@ -16,6 +16,8 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { ROLE } from '@/lib/roles'
+
 import type { BillDetail, BillSearch } from '../types'
 
 export const BILL_PAGE_SIZE = 20
@@ -44,6 +46,21 @@ export function billRequestParams(search: BillSearch, now = new Date()) {
     ...(search.model ? { model_name: search.model } : {}),
     ...(search.token ? { token_name: search.token } : {}),
     ...(search.group ? { group: search.group } : {}),
+  }
+}
+
+export function billQueryTarget(
+  search: BillSearch,
+  role: number | undefined,
+  now = new Date()
+) {
+  const params = billRequestParams(search, now)
+  if (role !== ROLE.SUPER_ADMIN || search.userId == null) {
+    return { path: '/api/log/self/bill' as const, params }
+  }
+  return {
+    path: '/api/log/bill' as const,
+    params: { ...params, user_id: search.userId },
   }
 }
 

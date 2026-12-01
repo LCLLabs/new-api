@@ -18,9 +18,13 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { describe, expect, it } from 'vitest'
 
+import { ROLE } from '@/lib/roles'
+
 import type { BillDetail } from '../types'
+
 import {
   billPageRows,
+  billQueryTarget,
   billRange,
   billRequestParams,
   usageLogSearch,
@@ -60,6 +64,22 @@ describe('bill request parameters', () => {
       model_name: 'claude',
       token_name: 'trial',
       group: 'default',
+    })
+  })
+
+  it('sends another user only for a super admin', () => {
+    const search = { start: 10, end: 20, userId: 2 }
+    expect(billQueryTarget(search, ROLE.USER, now)).toEqual({
+      path: '/api/log/self/bill',
+      params: { start_timestamp: 10, end_timestamp: 20 },
+    })
+    expect(billQueryTarget(search, ROLE.ADMIN, now)).toEqual({
+      path: '/api/log/self/bill',
+      params: { start_timestamp: 10, end_timestamp: 20 },
+    })
+    expect(billQueryTarget(search, ROLE.SUPER_ADMIN, now)).toEqual({
+      path: '/api/log/bill',
+      params: { start_timestamp: 10, end_timestamp: 20, user_id: 2 },
     })
   })
 })
