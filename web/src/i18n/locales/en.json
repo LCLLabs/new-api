@@ -7822,6 +7822,8 @@
     "Usage statement by vendor, model, token, and group.": "Usage statement by vendor, model, token, and group.",
     "Model vendor": "Model vendor",
     "All model vendors": "All model vendors",
-    "Discount coefficient": "Discount coefficient"
+    "Discount coefficient": "Discount coefficient",
+    "Cache write 30 minutes": "Cache write 30 minutes",
+    "Cache write 12 hours": "Cache write 12 hours"
   }
 }

@@ -7790,6 +7790,8 @@
     "Usage statement by vendor, model, token, and group.": "Bảng kê mức dùng theo nhà cung cấp, mô hình, mã thông báo và nhóm.",
     "Model vendor": "Hãng",
     "All model vendors": "Tất cả hãng",
-    "Discount coefficient": "Hệ số chiết khấu"
+    "Discount coefficient": "Hệ số chiết khấu",
+    "Cache write 30 minutes": "Ghi bộ nhớ đệm 30 phút",
+    "Cache write 12 hours": "Ghi bộ nhớ đệm 12 giờ"
   }
 }

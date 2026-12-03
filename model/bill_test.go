@@ -53,6 +53,8 @@ func TestBuildUserBillGroupsRatioUsageAndRefunds(t *testing.T) {
 	assert.Equal(t, int64(1000), bill.Total.UncachedInput)
 	assert.Equal(t, int64(200), bill.Total.CacheRead)
 	assert.Equal(t, int64(300), bill.Total.CacheWrite5m)
+	assert.Equal(t, int64(0), bill.Total.CacheWrite30m)
+	assert.Equal(t, int64(0), bill.Total.CacheWrite12h)
 	assert.Equal(t, int64(0), bill.Total.CacheWriteOther)
 	assert.Equal(t, int64(20), bill.Total.OutputTokens)
 
@@ -147,18 +149,54 @@ func TestBuildUserBillLeavesPriceBlankForInvalidRatio(t *testing.T) {
 	}
 }
 
-func TestBuildUserBillSplitsUnlabeledCacheWrite(t *testing.T) {
-	bill := BuildUserBill([]BillSource{{
-		Type:         LogTypeConsume,
-		ModelName:    "m",
-		PromptTokens: 1000,
-		Other:        `{"group_ratio":1,"cache_tokens":100,"cache_creation_tokens_5m":50,"cache_creation_tokens_1h":20,"cache_creation_tokens_12h":10,"cache_write_tokens":90}`,
-	}}, nil, BillFilter{})
-
-	assert.Equal(t, int64(50), bill.Total.CacheWrite5m)
-	assert.Equal(t, int64(20), bill.Total.CacheWrite1h)
-	assert.Equal(t, int64(20), bill.Total.CacheWriteOther)
-	assert.Equal(t, int64(810), bill.Total.UncachedInput)
+func TestBuildUserBillSplitsCacheWrites(t *testing.T) {
+	cases := []struct {
+		name     string
+		other    string
+		write5m  int64
+		write30m int64
+		write1h  int64
+		write12h int64
+		otherW   int64
+		uncached int64
+	}{
+		{
+			name:     "labeled durations stay separate and the remainder stays unlabeled",
+			other:    `{"group_ratio":1,"cache_tokens":100,"cache_creation_tokens_5m":50,"cache_creation_tokens_1h":20,"cache_creation_tokens_12h":10,"cache_write_tokens":90}`,
+			write5m:  50,
+			write1h:  20,
+			write12h: 10,
+			otherW:   10,
+			uncached: 810,
+		},
+		{
+			name:     "openai 30-minute writes are the remainder of a 12-hour write",
+			other:    `{"group_ratio":1,"cache_creation_tokens":7000,"cache_write_tokens":7000,"cache_creation_tokens_12h":4000}`,
+			write30m: 3000,
+			write12h: 4000,
+		},
+		{
+			name:   "a write without a 12-hour part stays unlabeled",
+			other:  `{"group_ratio":1,"cache_creation_tokens":3000,"cache_write_tokens":3000}`,
+			otherW: 3000,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			bill := BuildUserBill([]BillSource{{
+				Type:         LogTypeConsume,
+				ModelName:    "m",
+				PromptTokens: 1000,
+				Other:        tc.other,
+			}}, nil, BillFilter{})
+			assert.Equal(t, tc.write5m, bill.Total.CacheWrite5m)
+			assert.Equal(t, tc.write30m, bill.Total.CacheWrite30m)
+			assert.Equal(t, tc.write1h, bill.Total.CacheWrite1h)
+			assert.Equal(t, tc.write12h, bill.Total.CacheWrite12h)
+			assert.Equal(t, tc.otherW, bill.Total.CacheWriteOther)
+			assert.Equal(t, tc.uncached, bill.Total.UncachedInput)
+		})
+	}
 }
 
 func TestBuildUserBillFiltersVendorWithoutHidingFacets(t *testing.T) {

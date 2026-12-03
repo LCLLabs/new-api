@@ -27,7 +27,9 @@ type BillMetrics struct {
 	UncachedInput   int64    `json:"uncached_input"`
 	CacheRead       int64    `json:"cache_read"`
 	CacheWrite5m    int64    `json:"cache_write_5m"`
+	CacheWrite30m   int64    `json:"cache_write_30m"`
 	CacheWrite1h    int64    `json:"cache_write_1h"`
+	CacheWrite12h   int64    `json:"cache_write_12h"`
 	CacheWriteOther int64    `json:"cache_write_other"`
 	OutputTokens    int64    `json:"output_tokens"`
 	ActualQuota     int64    `json:"actual_quota"`
@@ -120,7 +122,9 @@ type billUsage struct {
 	uncachedInput   int64
 	cacheRead       int64
 	cacheWrite5m    int64
+	cacheWrite30m   int64
 	cacheWrite1h    int64
+	cacheWrite12h   int64
 	cacheWriteOther int64
 	outputTokens    int64
 	actualQuota     int64
@@ -143,7 +147,9 @@ type parsedBillOther struct {
 	uncachedInput   int64
 	cacheRead       int64
 	cacheWrite5m    int64
+	cacheWrite30m   int64
 	cacheWrite1h    int64
+	cacheWrite12h   int64
 	cacheWriteOther int64
 	ratio           float64
 	ratioOK         bool
@@ -185,7 +191,9 @@ func (usage *billUsage) add(source BillSource, parsed parsedBillOther, sign int6
 	usage.uncachedInput = addInt64(usage.uncachedInput, sign*parsed.uncachedInput)
 	usage.cacheRead = addInt64(usage.cacheRead, sign*parsed.cacheRead)
 	usage.cacheWrite5m = addInt64(usage.cacheWrite5m, sign*parsed.cacheWrite5m)
+	usage.cacheWrite30m = addInt64(usage.cacheWrite30m, sign*parsed.cacheWrite30m)
 	usage.cacheWrite1h = addInt64(usage.cacheWrite1h, sign*parsed.cacheWrite1h)
+	usage.cacheWrite12h = addInt64(usage.cacheWrite12h, sign*parsed.cacheWrite12h)
 	usage.cacheWriteOther = addInt64(usage.cacheWriteOther, sign*parsed.cacheWriteOther)
 	usage.outputTokens = addInt64(usage.outputTokens, sign*int64(source.CompletionTokens))
 	signedQuota, quotaOK := signedBillQuota(source.Quota, sign)
@@ -202,7 +210,9 @@ func (usage *billUsage) merge(other billUsage) {
 	usage.uncachedInput = addInt64(usage.uncachedInput, other.uncachedInput)
 	usage.cacheRead = addInt64(usage.cacheRead, other.cacheRead)
 	usage.cacheWrite5m = addInt64(usage.cacheWrite5m, other.cacheWrite5m)
+	usage.cacheWrite30m = addInt64(usage.cacheWrite30m, other.cacheWrite30m)
 	usage.cacheWrite1h = addInt64(usage.cacheWrite1h, other.cacheWrite1h)
+	usage.cacheWrite12h = addInt64(usage.cacheWrite12h, other.cacheWrite12h)
 	usage.cacheWriteOther = addInt64(usage.cacheWriteOther, other.cacheWriteOther)
 	usage.outputTokens = addInt64(usage.outputTokens, other.outputTokens)
 	usage.actualQuota = addInt64(usage.actualQuota, other.actualQuota)
@@ -220,7 +230,9 @@ func (usage billUsage) metrics() BillMetrics {
 		UncachedInput:   usage.uncachedInput,
 		CacheRead:       usage.cacheRead,
 		CacheWrite5m:    usage.cacheWrite5m,
+		CacheWrite30m:   usage.cacheWrite30m,
 		CacheWrite1h:    usage.cacheWrite1h,
+		CacheWrite12h:   usage.cacheWrite12h,
 		CacheWriteOther: usage.cacheWriteOther,
 		OutputTokens:    usage.outputTokens,
 		ActualQuota:     usage.actualQuota,
@@ -347,9 +359,19 @@ func parseBillOther(source BillSource) parsedBillOther {
 	if !hasWriteTotal {
 		writeTotal = split
 	}
-	otherWrite := write12h
+	var unlabeled int64
 	if writeTotal > split {
-		otherWrite = addInt64(otherWrite, writeTotal-split)
+		unlabeled = writeTotal - split
+	}
+	// OpenAI stores 30-minute and 12-hour writes as one total and records only
+	// the 12-hour part. The remainder is the 30-minute write. Claude 5-minute
+	// and 1-hour writes have their own fields, so a remainder beside those
+	// stays unlabeled.
+	write30m := int64(0)
+	otherWrite := unlabeled
+	if write12h > 0 && write5m == 0 && write1h == 0 {
+		write30m = unlabeled
+		otherWrite = 0
 	}
 
 	input := int64(source.PromptTokens)
@@ -366,7 +388,9 @@ func parseBillOther(source BillSource) parsedBillOther {
 	parsed.uncachedInput = uncached
 	parsed.cacheRead = cacheRead
 	parsed.cacheWrite5m = write5m
+	parsed.cacheWrite30m = write30m
 	parsed.cacheWrite1h = write1h
+	parsed.cacheWrite12h = write12h
 	parsed.cacheWriteOther = otherWrite
 	parsed.ratio, parsed.dynamic, parsed.ratioOK = billPriceRatio(fields)
 	return parsed

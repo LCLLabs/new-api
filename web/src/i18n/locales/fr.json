@@ -7790,6 +7790,8 @@
     "Usage statement by vendor, model, token, and group.": "Relevé d’usage par fournisseur, modèle, jeton et groupe.",
     "Model vendor": "Fournisseur",
     "All model vendors": "Tous les fournisseurs",
-    "Discount coefficient": "Coefficient de remise"
+    "Discount coefficient": "Coefficient de remise",
+    "Cache write 30 minutes": "Écriture de cache 30 minutes",
+    "Cache write 12 hours": "Écriture de cache 12 heures"
   }
 }

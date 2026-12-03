@@ -106,10 +106,22 @@ export function BillTable(props: {
       cell: (row: BillDetail) => formatBillTokens(row.cache_write_5m, locale),
     },
     {
+      id: 'cache-30m',
+      header: t('Cache write 30 minutes'),
+      className: 'text-right',
+      cell: (row: BillDetail) => formatBillTokens(row.cache_write_30m, locale),
+    },
+    {
       id: 'cache-1h',
       header: t('Cache write 1 hour'),
       className: 'text-right',
       cell: (row: BillDetail) => formatBillTokens(row.cache_write_1h, locale),
+    },
+    {
+      id: 'cache-12h',
+      header: t('Cache write 12 hours'),
+      className: 'text-right',
+      cell: (row: BillDetail) => formatBillTokens(row.cache_write_12h, locale),
     },
     {
       id: 'cache-other',

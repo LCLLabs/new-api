@@ -51,8 +51,16 @@ function MetricLine(props: {
       formatBillTokens(props.metrics.cache_write_5m, props.locale),
     ],
     [
+      t('Cache write 30 minutes'),
+      formatBillTokens(props.metrics.cache_write_30m, props.locale),
+    ],
+    [
       t('Cache write 1 hour'),
       formatBillTokens(props.metrics.cache_write_1h, props.locale),
+    ],
+    [
+      t('Cache write 12 hours'),
+      formatBillTokens(props.metrics.cache_write_12h, props.locale),
     ],
     [
       t('Other cache write'),

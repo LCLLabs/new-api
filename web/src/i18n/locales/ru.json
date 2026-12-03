@@ -7790,6 +7790,8 @@
     "Usage statement by vendor, model, token, and group.": "Сводка расхода по поставщику, модели, токену и группе.",
     "Model vendor": "Производитель",
     "All model vendors": "Все производители",
-    "Discount coefficient": "Коэффициент скидки"
+    "Discount coefficient": "Коэффициент скидки",
+    "Cache write 30 minutes": "Запись кэша на 30 минут",
+    "Cache write 12 hours": "Запись кэша на 12 часов"
   }
 }
