@@ -35,6 +35,12 @@ interface CompactDateTimeRangePickerProps {
   end?: Date
   onChange: (range: { start?: Date; end?: Date }) => void
   className?: string
+  maxSpanYears?: number
+}
+
+function rangeExceedsSpan(start?: Date, end?: Date, years?: number) {
+  if (start == null || end == null || years == null) return false
+  return dayjs(end).isAfter(dayjs(start).add(years, 'year'))
 }
 
 function toInputValue(date?: Date): string {
@@ -52,6 +58,7 @@ export function CompactDateTimeRangePicker({
   end,
   onChange,
   className,
+  maxSpanYears,
 }: CompactDateTimeRangePickerProps) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
@@ -81,10 +88,23 @@ export function CompactDateTimeRangePicker({
     setOpen(nextOpen)
   }
 
+  const draftStartDate = fromInputValue(draftStart)
+  const draftEndDate = fromInputValue(draftEnd)
+  const spanTooLong = rangeExceedsSpan(draftStartDate, draftEndDate, maxSpanYears)
+  const endLimit =
+    maxSpanYears != null && draftStartDate
+      ? dayjs(draftStartDate).add(maxSpanYears, 'year').format('YYYY-MM-DDTHH:mm:ss')
+      : undefined
+  const startLimit =
+    maxSpanYears != null && draftEndDate
+      ? dayjs(draftEndDate).subtract(maxSpanYears, 'year').format('YYYY-MM-DDTHH:mm:ss')
+      : undefined
+
   const applyDraft = () => {
+    if (spanTooLong) return
     onChange({
-      start: fromInputValue(draftStart),
-      end: fromInputValue(draftEnd),
+      start: draftStartDate,
+      end: draftEndDate,
     })
     setOpen(false)
   }
@@ -156,6 +176,7 @@ export function CompactDateTimeRangePicker({
                 type='datetime-local'
                 step={1}
                 value={draftStart}
+                min={startLimit}
                 aria-label={t('Start Time')}
                 onChange={(e) => setDraftStart(e.target.value)}
                 className='h-8 text-sm leading-5 tabular-nums'
@@ -172,6 +193,7 @@ export function CompactDateTimeRangePicker({
                 type='datetime-local'
                 step={1}
                 value={draftEnd}
+                max={endLimit}
                 aria-label={t('End Time')}
                 onChange={(e) => setDraftEnd(e.target.value)}
                 className='h-8 text-sm leading-5 tabular-nums'
@@ -227,8 +249,13 @@ export function CompactDateTimeRangePicker({
             </Button>
           </div>
 
+          {spanTooLong ? (
+            <p className='text-destructive text-xs' role='alert'>
+              {t('The time range cannot exceed one year')}
+            </p>
+          ) : null}
           <div className='flex justify-end'>
-            <Button size='sm' className='h-8' onClick={applyDraft}>
+            <Button size='sm' className='h-8' disabled={spanTooLong} onClick={applyDraft}>
               {t('Confirm')}
             </Button>
           </div>

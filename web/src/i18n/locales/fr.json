@@ -7792,6 +7792,7 @@
     "All model vendors": "Tous les fournisseurs",
     "Discount coefficient": "Coefficient de remise",
     "Cache write 30 minutes": "Écriture de cache 30 minutes",
-    "Cache write 12 hours": "Écriture de cache 12 heures"
+    "Cache write 12 hours": "Écriture de cache 12 heures",
+    "The time range cannot exceed one year": "La plage de temps ne peut pas dépasser un an"
   }
 }

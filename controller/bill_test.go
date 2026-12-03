@@ -1,12 +1,15 @@
 package controller
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/model"
+	"github.com/QuantumNous/new-api/setting/operation_setting"
 	"github.com/gin-gonic/gin"
 	"github.com/glebarez/sqlite"
 	"github.com/stretchr/testify/assert"
@@ -50,6 +53,25 @@ func TestRootBillReadsTheRequestedUser(t *testing.T) {
 	assert.Equal(t, 2, body.Data.UserID)
 	assert.Equal(t, "viewer", body.Data.Username)
 	assert.Equal(t, int64(99), body.Data.Total.ActualQuota)
+}
+
+func TestUserBillRejectsARangeLongerThanOneYear(t *testing.T) {
+	restore := mountBillTestDB(t)
+	defer restore()
+	seedBillUsers(t)
+
+	logSetting := operation_setting.GetLogSetting()
+	previousRange := logSetting.MaxRangeDays
+	logSetting.MaxRangeDays = 800
+	t.Cleanup(func() { logSetting.MaxRangeDays = previousRange })
+
+	now := time.Unix(common.GetTimestamp(), 0)
+	exact := callBill(t, GetUserBill, common.RoleCommonUser, 1, fmt.Sprintf("start_timestamp=%d&end_timestamp=%d", now.AddDate(-1, 0, 0).Unix(), now.Unix()))
+	assert.True(t, exact.Success)
+
+	longer := callBill(t, GetUserBill, common.RoleCommonUser, 1, fmt.Sprintf("start_timestamp=%d&end_timestamp=%d", now.AddDate(-1, 0, -1).Unix(), now.Unix()))
+	assert.False(t, longer.Success)
+	assert.Equal(t, "The time range cannot exceed one year", longer.Message)
 }
 
 func mountBillTestDB(t *testing.T) func() {

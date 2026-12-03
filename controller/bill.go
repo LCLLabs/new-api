@@ -3,6 +3,7 @@ package controller
 import (
 	"errors"
 	"strconv"
+	"time"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/model"
@@ -84,6 +85,9 @@ func billTimeRange(c *gin.Context) (int64, int64, error) {
 	}
 	if end == 0 || end > common.GetTimestamp() {
 		end = common.GetTimestamp()
+	}
+	if time.Unix(end, 0).After(time.Unix(start, 0).AddDate(1, 0, 0)) {
+		return 0, 0, common.NewMessage("The time range cannot exceed one year")
 	}
 	return start, end, nil
 }
