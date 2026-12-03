@@ -7824,6 +7824,7 @@
     "All model vendors": "全部厂商",
     "Discount coefficient": "折扣系数",
     "Cache write 30 minutes": "缓存写入 30 分钟",
-    "Cache write 12 hours": "缓存写入 12 小时"
+    "Cache write 12 hours": "缓存写入 12 小时",
+    "The time range cannot exceed one year": "时间跨度不能超过一年"
   }
 }

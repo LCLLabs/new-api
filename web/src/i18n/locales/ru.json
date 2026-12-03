@@ -7792,6 +7792,7 @@
     "All model vendors": "Все производители",
     "Discount coefficient": "Коэффициент скидки",
     "Cache write 30 minutes": "Запись кэша на 30 минут",
-    "Cache write 12 hours": "Запись кэша на 12 часов"
+    "Cache write 12 hours": "Запись кэша на 12 часов",
+    "The time range cannot exceed one year": "Временной диапазон не может превышать один год"
   }
 }

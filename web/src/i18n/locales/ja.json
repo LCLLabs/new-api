@@ -7792,6 +7792,7 @@
     "All model vendors": "すべてのメーカー",
     "Discount coefficient": "割引係数",
     "Cache write 30 minutes": "キャッシュ書き込み 30 分",
-    "Cache write 12 hours": "キャッシュ書き込み 12 時間"
+    "Cache write 12 hours": "キャッシュ書き込み 12 時間",
+    "The time range cannot exceed one year": "期間は1年を超えることはできません"
   }
 }

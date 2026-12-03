@@ -7792,6 +7792,7 @@
     "All model vendors": "Tất cả hãng",
     "Discount coefficient": "Hệ số chiết khấu",
     "Cache write 30 minutes": "Ghi bộ nhớ đệm 30 phút",
-    "Cache write 12 hours": "Ghi bộ nhớ đệm 12 giờ"
+    "Cache write 12 hours": "Ghi bộ nhớ đệm 12 giờ",
+    "The time range cannot exceed one year": "Khoảng thời gian không được vượt quá một năm"
   }
 }

@@ -216,6 +216,7 @@ export function BillsPage(props: { search: BillSearch }) {
           <div className='flex flex-wrap items-center gap-2'>
             <CompactDateTimeRangePicker
               className='w-auto'
+              maxSpanYears={1}
               start={new Date(range.start * 1000)}
               end={new Date(range.end * 1000)}
               onChange={(next) =>

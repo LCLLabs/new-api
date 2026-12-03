@@ -331,6 +331,28 @@ it('keeps the seconds of the current range when it is confirmed again', async ()
   })
 })
 
+it('refuses a range longer than one year when the bill limit is set', () => {
+  const onChange = vi.fn()
+  render(
+    <CompactDateTimeRangePicker
+      start={new Date(2025, 0, 1, 0, 0, 0)}
+      end={new Date(2025, 0, 2, 0, 0, 0)}
+      maxSpanYears={1}
+      onChange={onChange}
+    />
+  )
+  fireEvent.click(screen.getByRole('button', { name: /^2025/ }))
+  fireEvent.change(screen.getByLabelText('End Time'), {
+    target: { value: '2026-01-01T00:00:01' },
+  })
+  expect(screen.getByRole('alert')).toHaveTextContent(
+    'The time range cannot exceed one year'
+  )
+  expect(screen.getByRole('button', { name: 'Confirm' })).toBeDisabled()
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm' }))
+  expect(onChange).not.toHaveBeenCalled()
+})
+
 it('shows the seconds of the selected range on the trigger', () => {
   render(
     <CompactDateTimeRangePicker

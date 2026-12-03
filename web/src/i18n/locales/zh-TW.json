@@ -7792,6 +7792,7 @@
     "All model vendors": "全部廠商",
     "Discount coefficient": "折扣係數",
     "Cache write 30 minutes": "快取寫入 30 分鐘",
-    "Cache write 12 hours": "快取寫入 12 小時"
+    "Cache write 12 hours": "快取寫入 12 小時",
+    "The time range cannot exceed one year": "時間跨度不能超過一年"
   }
 }
