@@ -162,6 +162,17 @@ export function buildApiParams(config: {
   isAdmin: boolean
 }): GetLogsParams {
   const { page, pageSize, searchParams, columnFilters = [], isAdmin } = config
+  const parsedTokenId = Number(searchParams.tokenId)
+  let tokenId: number | undefined
+  if (Number.isInteger(parsedTokenId) && parsedTokenId > 0) {
+    tokenId = parsedTokenId
+  }
+  const tokenFilter: { token_id?: number; token_name?: string } = {}
+  if (tokenId) {
+    tokenFilter.token_id = tokenId
+  } else if (searchParams.token) {
+    tokenFilter.token_name = String(searchParams.token)
+  }
 
   // Helper to process type parameter (single value from array)
   const processType = (value: unknown): number | undefined => {
@@ -185,7 +196,7 @@ export function buildApiParams(config: {
     page_size: pageSize,
     ...(searchParams.type ? { type: processType(searchParams.type) } : {}),
     ...(searchParams.model ? { model_name: String(searchParams.model) } : {}),
-    ...(searchParams.token ? { token_name: String(searchParams.token) } : {}),
+    ...tokenFilter,
     ...(searchParams.group ? { group: String(searchParams.group) } : {}),
     ...(isAdmin && searchParams.channel
       ? { channel: Number(searchParams.channel) || 0 }
@@ -215,6 +226,10 @@ export function buildApiParams(config: {
           params.model_name = String(value)
           break
         case 'token_name':
+          if (tokenId && String(value) === String(searchParams.token ?? '')) {
+            break
+          }
+          delete params.token_id
           params.token_name = String(value)
           break
         case 'group':

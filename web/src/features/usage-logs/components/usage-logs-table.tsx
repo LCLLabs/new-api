@@ -97,6 +97,34 @@ export function UsageLogsTable({ logCategory }: UsageLogsTableProps) {
   } = useLogsViewScope()
   const isMobile = useMediaQuery('(max-width: 640px)')
   const searchParams = route.useSearch()
+  const navigate = route.useNavigate()
+  const tableNavigate = useCallback(
+    (opts: {
+      search:
+        | true
+        | Record<string, unknown>
+        | ((
+            prev: Record<string, unknown>
+          ) => Partial<Record<string, unknown>> | Record<string, unknown>)
+      replace?: boolean
+    }) => {
+      navigate({
+        replace: opts.replace,
+        search: (prev) => {
+          const previous = prev as Record<string, unknown>
+          const resolved =
+            typeof opts.search === 'function'
+              ? opts.search(previous)
+              : opts.search
+          if (resolved === true) return prev
+          const next = { ...previous, ...resolved }
+          if (next.token !== previous.token) next.tokenId = undefined
+          return next as typeof prev
+        },
+      })
+    },
+    [navigate]
+  )
   const userId = useAuthStore((state) => state.auth.user?.id)
   const { data: showBillingSource = false } = useQuery({
     queryKey: ['usage-log-billing-source', isAdmin, userId],
@@ -130,7 +158,7 @@ export function UsageLogsTable({ logCategory }: UsageLogsTableProps) {
     ensurePageInRange,
   } = useTableUrlState({
     search: route.useSearch(),
-    navigate: route.useNavigate(),
+    navigate: tableNavigate,
     pagination: { defaultPage: 1, defaultPageSize: isMobile ? 20 : 100 },
     globalFilter: { enabled: false },
     columnFilters: [

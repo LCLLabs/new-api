@@ -20,8 +20,6 @@ import { describe, expect, it } from 'vitest'
 
 import { ROLE } from '@/lib/roles'
 
-import type { BillDetail } from '../types'
-
 import {
   billPageRows,
   billQueryTarget,
@@ -34,6 +32,7 @@ import {
   billVendorTotals,
   filterBillRows,
 } from '../lib/vendor'
+import type { BillDetail } from '../types'
 
 const now = new Date(2026, 10, 24, 15, 30, 0)
 
@@ -113,11 +112,16 @@ describe('bill pages and usage-log links', () => {
     expect(usageLogSearch(row, 10, 20)).toMatchObject({
       model: 'claude',
       token: 'trial',
+      tokenId: 3,
       group: 'default',
       startTime: 10000,
       endTime: 20000,
       type: ['2', '6'],
     })
+    expect(
+      usageLogSearch({ ...row, token_id: 0, token_name: 'plain' }, 10, 20)
+        .tokenId
+    ).toBeUndefined()
   })
 })
 
@@ -173,7 +177,12 @@ describe('bill vendor names', () => {
 
   it('keeps one dynamic rate and still sums list prices when rates differ', () => {
     const same = billVendorTotals([
-      { ...billRow('gpt-4o', 40), list_quota: 50, discount: 0.8, dynamic: true },
+      {
+        ...billRow('gpt-4o', 40),
+        list_quota: 50,
+        discount: 0.8,
+        dynamic: true,
+      },
       {
         ...billRow('gpt-4o-mini', 40),
         list_quota: 50,
@@ -186,7 +195,12 @@ describe('bill vendor names', () => {
     expect(same[0]?.dynamic).toBe(true)
 
     const mixed = billVendorTotals([
-      { ...billRow('gpt-4o', 40), list_quota: 50, discount: 0.8, dynamic: true },
+      {
+        ...billRow('gpt-4o', 40),
+        list_quota: 50,
+        discount: 0.8,
+        dynamic: true,
+      },
       { ...billRow('gpt-4o-mini', 80), list_quota: 80, discount: 1 },
     ])
     expect(mixed[0]?.list_quota).toBe(130)

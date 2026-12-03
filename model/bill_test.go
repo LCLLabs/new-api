@@ -189,7 +189,7 @@ func TestQueryUserBillReadsStoredLogs(t *testing.T) {
 		DB, LOG_DB = previousDB, previousLogDB
 		initCol()
 	})
-	require.NoError(t, db.AutoMigrate(&Log{}, &Model{}, &Vendor{}))
+	require.NoError(t, db.AutoMigrate(&Log{}, &Model{}, &Vendor{}, &Token{}))
 
 	vendor := &Vendor{Name: "Anthropic", Icon: "Claude", Status: 1}
 	require.NoError(t, db.Create(vendor).Error)
@@ -230,5 +230,101 @@ func TestQueryUserBillReadsStoredLogs(t *testing.T) {
 	require.Len(t, bill.Rows, 2)
 	assert.Equal(t, "Anthropic", bill.Rows[0].VendorName)
 	assert.Equal(t, "Claude", bill.Rows[0].VendorIcon)
+	assert.Equal(t, "trial", bill.Rows[0].TokenName)
 	assert.True(t, bill.Rows[1].Adjustment)
+}
+
+func TestBuildUserBillGroupsRenamedTokenByID(t *testing.T) {
+	ratio := `{"group_ratio":1}`
+	bill := BuildUserBill([]BillSource{
+		{ID: 1, CreatedAt: 10, Type: LogTypeConsume, ModelName: "alpha", TokenName: "old", TokenID: 5, Group: "g", Quota: 10, Other: ratio},
+		{ID: 2, CreatedAt: 20, Type: LogTypeConsume, ModelName: "beta", TokenName: "mid", TokenID: 5, Group: "g", Quota: 20, Other: ratio},
+		{ID: 3, CreatedAt: 30, Type: LogTypeConsume, ModelName: "alpha", TokenName: "new", TokenID: 5, Group: "g", Quota: 5, Other: ratio},
+		{ID: 4, CreatedAt: 10, Type: LogTypeConsume, ModelName: "alpha", TokenName: "earlier", TokenID: 6, Group: "g", Quota: 3, Other: ratio},
+		{ID: 8, CreatedAt: 10, Type: LogTypeConsume, ModelName: "alpha", TokenName: "later", TokenID: 6, Group: "g", Quota: 4, Other: ratio},
+		{ID: 9, CreatedAt: 10, Type: LogTypeConsume, ModelName: "alpha", TokenName: "kept", TokenID: 8, Group: "g", Quota: 1, Other: ratio},
+		{ID: 10, CreatedAt: 20, Type: LogTypeConsume, ModelName: "alpha", TokenName: "", TokenID: 8, Group: "g", Quota: 1, Other: ratio},
+		{ID: 11, CreatedAt: 40, Type: LogTypeConsume, ModelName: "alpha", TokenName: "plain", TokenID: 0, Group: "g", Quota: 1, Other: ratio},
+		{ID: 12, CreatedAt: 50, Type: LogTypeConsume, ModelName: "alpha", TokenName: "other", TokenID: 0, Group: "g", Quota: 2, Other: ratio},
+	}, nil, BillFilter{})
+
+	type gotRow struct {
+		model   string
+		tokenID int
+		name    string
+		quota   int64
+	}
+	got := make([]gotRow, 0, len(bill.Rows))
+	for _, row := range bill.Rows {
+		got = append(got, gotRow{row.ModelName, row.TokenID, row.TokenName, row.ActualQuota})
+	}
+	assert.ElementsMatch(t, []gotRow{
+		{"beta", 5, "new", 20},
+		{"alpha", 5, "new", 15},
+		{"alpha", 6, "later", 7},
+		{"alpha", 8, "kept", 2},
+		{"alpha", 0, "other", 2},
+		{"alpha", 0, "plain", 1},
+	}, got)
+	assert.Equal(t, []string{"kept", "later", "new", "other", "plain"}, bill.Facets.Tokens)
+
+	filtered := BuildUserBill([]BillSource{
+		{ID: 1, CreatedAt: 10, Type: LogTypeConsume, ModelName: "alpha", TokenName: "old", TokenID: 5, Group: "g", Quota: 10, Other: ratio},
+		{ID: 3, CreatedAt: 30, Type: LogTypeConsume, ModelName: "alpha", TokenName: "new", TokenID: 5, Group: "g", Quota: 5, Other: ratio},
+	}, nil, BillFilter{TokenName: "old"})
+	assert.Empty(t, filtered.Rows)
+}
+
+func TestQueryUserBillUsesCurrentTokenName(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	require.NoError(t, err)
+	previousDB, previousLogDB := DB, LOG_DB
+	DB, LOG_DB = db, db
+	initCol()
+	t.Cleanup(func() {
+		DB, LOG_DB = previousDB, previousLogDB
+		initCol()
+	})
+	require.NoError(t, db.AutoMigrate(&Log{}, &Model{}, &Vendor{}, &Token{}))
+	require.NoError(t, db.Create(&Token{Id: 9, UserId: 4, Key: "live-key", Name: "current"}).Error)
+	retired := &Token{Id: 11, UserId: 4, Key: "retired-key", Name: "retired"}
+	require.NoError(t, db.Create(retired).Error)
+	require.NoError(t, db.Delete(retired).Error)
+	require.NoError(t, db.Create(&Token{Id: 13, UserId: 8, Key: "other-user", Name: "stolen"}).Error)
+
+	ratio := `{"group_ratio":1}`
+	logs := []Log{
+		{UserId: 4, CreatedAt: 10, Type: LogTypeConsume, ModelName: "m", TokenName: "old", TokenId: 9, Group: "g", Quota: 10, Other: ratio},
+		{UserId: 4, CreatedAt: 20, Type: LogTypeConsume, ModelName: "m", TokenName: "newer-log", TokenId: 9, Group: "h", Quota: 5, Other: ratio},
+		{UserId: 4, CreatedAt: 10, Type: LogTypeConsume, ModelName: "m", TokenName: "historical", TokenId: 11, Group: "g", Quota: 7, Other: ratio},
+		{UserId: 4, CreatedAt: 10, Type: LogTypeConsume, ModelName: "m", TokenName: "first", TokenId: 12, Group: "g", Quota: 1, Other: ratio},
+		{UserId: 4, CreatedAt: 30, Type: LogTypeConsume, ModelName: "m", TokenName: "second", TokenId: 12, Group: "g", Quota: 2, Other: ratio},
+		{UserId: 4, CreatedAt: 10, Type: LogTypeConsume, ModelName: "m", TokenName: "mine", TokenId: 13, Group: "g", Quota: 4, Other: ratio},
+		{UserId: 4, CreatedAt: 20, Type: LogTypeConsume, ModelName: "m", TokenName: "mine-new", TokenId: 13, Group: "g", Quota: 6, Other: ratio},
+	}
+	for _, log := range logs {
+		require.NoError(t, db.Create(&log).Error)
+	}
+
+	bill, err := QueryUserBill(context.Background(), 4, 1, 100, BillFilter{})
+	require.NoError(t, err)
+
+	type tokenModel struct {
+		tokenID int
+		model   string
+		group   string
+	}
+	got := map[tokenModel]BillDetail{}
+	for _, row := range bill.Rows {
+		got[tokenModel{row.TokenID, row.ModelName, row.Group}] = row
+	}
+	assert.Equal(t, "current", got[tokenModel{9, "m", "g"}].TokenName)
+	assert.Equal(t, int64(10), got[tokenModel{9, "m", "g"}].ActualQuota)
+	assert.Equal(t, "current", got[tokenModel{9, "m", "h"}].TokenName)
+	assert.Equal(t, "retired", got[tokenModel{11, "m", "g"}].TokenName)
+	assert.Equal(t, "second", got[tokenModel{12, "m", "g"}].TokenName)
+	assert.Equal(t, int64(3), got[tokenModel{12, "m", "g"}].ActualQuota)
+	assert.Equal(t, "mine-new", got[tokenModel{13, "m", "g"}].TokenName)
+	assert.Equal(t, int64(10), got[tokenModel{13, "m", "g"}].ActualQuota)
+	assert.Equal(t, []string{"current", "mine-new", "retired", "second"}, bill.Facets.Tokens)
 }

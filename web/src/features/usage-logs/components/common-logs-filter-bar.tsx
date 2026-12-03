@@ -90,6 +90,7 @@ function buildSearchSourceKey(values: {
   channel?: unknown
   model?: unknown
   token?: unknown
+  tokenId?: unknown
   group?: unknown
   username?: unknown
   requestId?: unknown
@@ -102,6 +103,7 @@ function buildSearchSourceKey(values: {
     values.channel,
     values.model,
     values.token,
+    values.tokenId,
     values.group,
     values.username,
     values.requestId,
@@ -154,6 +156,7 @@ export function CommonLogsFilterBar<TData>(
       channel: searchParams.channel,
       model: searchParams.model,
       token: searchParams.token,
+      tokenId: searchParams.tokenId,
       group: searchParams.group,
       username: searchParams.username,
       requestId: searchParams.requestId,
@@ -184,6 +187,7 @@ export function CommonLogsFilterBar<TData>(
     searchParams.channel,
     searchParams.model,
     searchParams.token,
+    searchParams.tokenId,
     searchParams.group,
     searchParams.username,
     searchParams.requestId,
@@ -214,11 +218,15 @@ export function CommonLogsFilterBar<TData>(
   const handleApply = useCallback(
     (nextFilters: CommonLogFilters = filters) => {
       const filterParams = buildSearchParams(nextFilters, 'common')
+      const tokenText = nextFilters.token ?? ''
+      const keepTokenId =
+        searchParams.tokenId != null && tokenText === (searchParams.token ?? '')
       navigate({
         to: '/usage-logs/$section',
         params: { section: 'common' },
         search: {
           ...filterParams,
+          tokenId: keepTokenId ? searchParams.tokenId : undefined,
           type: [logType],
           page: 1,
         },
@@ -226,7 +234,14 @@ export function CommonLogsFilterBar<TData>(
       queryClient.invalidateQueries({ queryKey: ['logs'] })
       queryClient.invalidateQueries({ queryKey: ['usage-logs-stats'] })
     },
-    [filters, logType, navigate, queryClient]
+    [
+      filters,
+      logType,
+      navigate,
+      queryClient,
+      searchParams.token,
+      searchParams.tokenId,
+    ]
   )
 
   const handleReset = useCallback(() => {

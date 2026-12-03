@@ -81,7 +81,10 @@ type UserBill struct {
 }
 
 // BillSource is the log columns the statement reads. Other is the stored JSON text.
+// ID and CreatedAt choose the newest log name when a token id has no current name.
 type BillSource struct {
+	ID               int
+	CreatedAt        int64
 	Type             int
 	ModelName        string
 	TokenName        string
@@ -455,12 +458,23 @@ func unscopedRefund(source BillSource) bool {
 		source.Group == ""
 }
 
+type billTokenName struct {
+	name      string
+	createdAt int64
+	logID     int
+}
+
 type billAccumulator struct {
-	buckets map[string]*billBucket
+	buckets      map[string]*billBucket
+	tokenNames   map[int]billTokenName
+	currentNames map[int]string
 }
 
 func newBillAccumulator() *billAccumulator {
-	return &billAccumulator{buckets: map[string]*billBucket{}}
+	return &billAccumulator{
+		buckets:    map[string]*billBucket{},
+		tokenNames: map[int]billTokenName{},
+	}
 }
 
 func (accumulator *billAccumulator) add(source BillSource, vendors map[string]billVendorRef) {
@@ -477,6 +491,7 @@ func (accumulator *billAccumulator) add(source BillSource, vendors map[string]bi
 		vendor = billVendorRef{}
 	}
 	parsed := parseBillOther(source)
+	accumulator.observeTokenName(source)
 	key := billBucketKey(adjustment, vendor.ID, source, parsed)
 	bucket := accumulator.buckets[key]
 	if bucket == nil {
@@ -496,15 +511,41 @@ func (accumulator *billAccumulator) add(source BillSource, vendors map[string]bi
 	bucket.usage.add(source, parsed, sign)
 }
 
+func (accumulator *billAccumulator) observeTokenName(source BillSource) {
+	if source.TokenID <= 0 {
+		return
+	}
+	current, seen := accumulator.tokenNames[source.TokenID]
+	if !seen {
+		accumulator.tokenNames[source.TokenID] = billTokenName{}
+	}
+	if source.TokenName == "" {
+		return
+	}
+	if seen && current.name != "" && (source.CreatedAt < current.createdAt || (source.CreatedAt == current.createdAt && source.ID <= current.logID)) {
+		return
+	}
+	accumulator.tokenNames[source.TokenID] = billTokenName{
+		name:      source.TokenName,
+		createdAt: source.CreatedAt,
+		logID:     source.ID,
+	}
+}
+
 func billBucketKey(adjustment bool, vendorID int, source BillSource, parsed parsedBillOther) string {
 	if adjustment {
 		return "adjustment"
+	}
+	// A real token stays one row across renames. Logs without a token id still split by name.
+	tokenName := ""
+	if source.TokenID <= 0 {
+		tokenName = source.TokenName
 	}
 	return strings.Join([]string{
 		strconv.Itoa(vendorID),
 		source.ModelName,
 		strconv.Itoa(source.TokenID),
-		source.TokenName,
+		tokenName,
 		source.Group,
 		billPriceKey(parsed),
 	}, "\x00")
@@ -522,7 +563,23 @@ func billPriceKey(parsed parsedBillOther) string {
 	return kind + "\x00" + strconv.FormatFloat(rounded, 'f', -1, 64)
 }
 
+func (accumulator *billAccumulator) applyTokenNames() {
+	for _, bucket := range accumulator.buckets {
+		if bucket.tokenID <= 0 {
+			continue
+		}
+		if name := accumulator.currentNames[bucket.tokenID]; name != "" {
+			bucket.tokenName = name
+			continue
+		}
+		if name := accumulator.tokenNames[bucket.tokenID].name; name != "" {
+			bucket.tokenName = name
+		}
+	}
+}
+
 func (accumulator *billAccumulator) finish(filter BillFilter) UserBill {
+	accumulator.applyTokenNames()
 	all := make([]*billBucket, 0, len(accumulator.buckets))
 	for _, bucket := range accumulator.buckets {
 		all = append(all, bucket)
@@ -695,6 +752,15 @@ func QueryUserBill(ctx context.Context, userID int, start int64, end int64, filt
 	if err != nil {
 		return UserBill{}, err
 	}
+	tokenIDs := make([]int, 0, len(accumulator.tokenNames))
+	for tokenID := range accumulator.tokenNames {
+		tokenIDs = append(tokenIDs, tokenID)
+	}
+	names, err := loadBillTokenNames(userID, tokenIDs)
+	if err != nil {
+		return UserBill{}, err
+	}
+	accumulator.currentNames = names
 	return accumulator.finish(filter), nil
 }
 
@@ -724,7 +790,31 @@ func loadBillVendors() (map[string]billVendorRef, error) {
 	return vendors, nil
 }
 
+func loadBillTokenNames(userID int, tokenIDs []int) (map[int]string, error) {
+	if len(tokenIDs) == 0 {
+		return nil, nil
+	}
+	var rows []struct {
+		Id   int
+		Name string
+	}
+	err := DB.Unscoped().Model(&Token{}).
+		Select("id", "name").
+		Where("user_id = ? AND id IN ?", userID, tokenIDs).
+		Find(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	names := make(map[int]string, len(rows))
+	for _, row := range rows {
+		names[row.Id] = row.Name
+	}
+	return names, nil
+}
+
 type billScanRow struct {
+	Id               int
+	CreatedAt        int64
 	Type             int
 	ModelName        string
 	TokenName        string
@@ -738,7 +828,7 @@ type billScanRow struct {
 
 func scanUserBillSources(ctx context.Context, userID int, start int64, end int64, fn func(BillSource)) error {
 	rows, err := LOG_DB.WithContext(ctx).Model(&Log{}).
-		Select("type", "model_name", "token_name", "token_id", "group", "quota", "prompt_tokens", "completion_tokens", "other").
+		Select("id", "created_at", "type", "model_name", "token_name", "token_id", "group", "quota", "prompt_tokens", "completion_tokens", "other").
 		Where("user_id = ? AND created_at >= ? AND created_at <= ? AND type IN ?", userID, start, end, []int{LogTypeConsume, LogTypeRefund}).
 		Rows()
 	if err != nil {
@@ -751,6 +841,8 @@ func scanUserBillSources(ctx context.Context, userID int, start int64, end int64
 			return err
 		}
 		fn(BillSource{
+			ID:               row.Id,
+			CreatedAt:        row.CreatedAt,
 			Type:             row.Type,
 			ModelName:        row.ModelName,
 			TokenName:        row.TokenName,

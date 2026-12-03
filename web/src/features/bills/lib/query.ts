@@ -23,15 +23,7 @@ import type { BillDetail, BillSearch } from '../types'
 export const BILL_PAGE_SIZE = 20
 
 export function billRange(search: BillSearch, now = new Date()) {
-  const monthStart = new Date(
-    now.getFullYear(),
-    now.getMonth(),
-    1,
-    0,
-    0,
-    0,
-    0
-  )
+  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0)
   return {
     start: search.start ?? Math.floor(monthStart.getTime() / 1000),
     end: search.end ?? Math.floor(now.getTime() / 1000),
@@ -69,10 +61,7 @@ export function billPageCount(rowCount: number) {
 }
 
 export function billPageRows<T>(rows: T[], page: number | undefined) {
-  const safePage = Math.min(
-    Math.max(page ?? 1, 1),
-    billPageCount(rows.length)
-  )
+  const safePage = Math.min(Math.max(page ?? 1, 1), billPageCount(rows.length))
   const start = (safePage - 1) * BILL_PAGE_SIZE
   return {
     page: safePage,
@@ -81,9 +70,11 @@ export function billPageRows<T>(rows: T[], page: number | undefined) {
 }
 
 export function usageLogSearch(row: BillDetail, start: number, end: number) {
+  const tokenId = !row.adjustment && row.token_id > 0 ? row.token_id : undefined
   return {
     model: row.adjustment ? undefined : row.model_name || undefined,
     token: row.adjustment ? undefined : row.token_name || undefined,
+    tokenId,
     group: row.adjustment ? undefined : row.group || undefined,
     startTime: start * 1000,
     endTime: end * 1000,

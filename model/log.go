@@ -487,6 +487,7 @@ type LogFilter struct {
 	ModelName         string
 	Username          string
 	TokenName         string
+	TokenID           int
 	Channel           int
 	Group             string
 	RequestId         string
@@ -504,7 +505,9 @@ func (f LogFilter) apply(tx *gorm.DB) (*gorm.DB, error) {
 	if tx, err = applyExplicitLogTextFilter(tx, "logs.username", f.Username); err != nil {
 		return nil, err
 	}
-	if f.TokenName != "" {
+	if f.TokenID > 0 {
+		tx = tx.Where("logs.token_id = ?", f.TokenID)
+	} else if f.TokenName != "" {
 		tx = tx.Where("logs.token_name = ?", f.TokenName)
 	}
 	if f.RequestId != "" {
@@ -691,7 +694,7 @@ type Stat struct {
 	Tpm   int `json:"tpm"`
 }
 
-func SumUsedQuota(logType int, startTimestamp int64, endTimestamp int64, modelName string, username string, tokenName string, channel int, group string) (stat Stat, err error) {
+func SumUsedQuota(logType int, startTimestamp int64, endTimestamp int64, modelName string, username string, tokenName string, channel int, group string, tokenID int) (stat Stat, err error) {
 	tx := LOG_DB.Table("logs").Select("COALESCE(sum(quota), 0) quota")
 
 	// 为rpm和tpm创建单独的查询
@@ -703,7 +706,10 @@ func SumUsedQuota(logType int, startTimestamp int64, endTimestamp int64, modelNa
 	if rpmTpmQuery, err = applyExplicitLogTextFilter(rpmTpmQuery, "username", username); err != nil {
 		return stat, err
 	}
-	if tokenName != "" {
+	if tokenID > 0 {
+		tx = tx.Where("token_id = ?", tokenID)
+		rpmTpmQuery = rpmTpmQuery.Where("token_id = ?", tokenID)
+	} else if tokenName != "" {
 		tx = tx.Where("token_name = ?", tokenName)
 		rpmTpmQuery = rpmTpmQuery.Where("token_name = ?", tokenName)
 	}
