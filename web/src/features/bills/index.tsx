@@ -29,16 +29,19 @@ import { CompactDateTimeRangePicker } from '@/features/usage-logs/components/com
 import { downloadCsv, toCsvLine } from '@/features/usage-logs/lib/export'
 import { toIntlLocale } from '@/i18n/languages'
 import { requireServerSuccess } from '@/lib/server-error-message'
+import { ROLE } from '@/lib/roles'
+import { useAuthStore } from '@/stores/auth-store'
 
 import { getUserBill } from './api'
 import { BillFilters } from './components/bill-filters'
 import { BillSummary } from './components/bill-summary'
 import { BillTable } from './components/bill-table'
+import { BillUserSearch } from './components/bill-user-search'
 import { formatBillDiscount, formatBillQuota } from './lib/format'
 import {
   billPageRows,
+  billQueryTarget,
   billRange,
-  billRequestParams,
   usageLogSearch,
 } from './lib/query'
 import {
@@ -49,6 +52,11 @@ import {
   sumBillMetrics,
 } from './lib/vendor'
 import type { BillDetail, BillMetrics, BillSearch } from './types'
+
+function billExportName(prefix: string, userId: number | undefined) {
+  if (!userId) return `${prefix}.csv`
+  return `${prefix}-${userId}.csv`
+}
 
 function metricCells(
   metrics: BillMetrics,
@@ -61,7 +69,9 @@ function metricCells(
     String(metrics.uncached_input),
     String(metrics.cache_read),
     String(metrics.cache_write_5m),
+    String(metrics.cache_write_30m),
     String(metrics.cache_write_1h),
+    String(metrics.cache_write_12h),
     String(metrics.cache_write_other),
     String(metrics.output_tokens),
     formatBillQuota(metrics.list_quota),
@@ -75,15 +85,17 @@ function metricCells(
 export function BillsPage(props: { search: BillSearch }) {
   const { t, i18n } = useTranslation()
   const navigate = useNavigate()
+  const role = useAuthStore((state) => state.auth.user?.role)
   const range = billRange(props.search)
   const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
-  const params = billRequestParams(props.search)
+  const target = billQueryTarget(props.search, role)
+  const canViewOtherUsers = role === ROLE.SUPER_ADMIN
 
   const query = useQuery({
-    queryKey: ['user-bill', params],
+    queryKey: ['user-bill', target],
     placeholderData: keepPreviousData,
     queryFn: async () => {
-      const response = requireServerSuccess(await getUserBill(params))
+      const response = requireServerSuccess(await getUserBill(target))
       return response.data
     },
   })
@@ -94,6 +106,7 @@ export function BillsPage(props: { search: BillSearch }) {
       search: {
         start: range.start,
         end: range.end,
+        userId: canViewOtherUsers ? props.search.userId : undefined,
         vendorId: props.search.vendorId,
         model: props.search.model,
         token: props.search.token,
@@ -104,6 +117,11 @@ export function BillsPage(props: { search: BillSearch }) {
     })
   }
 
+  const bill = query.data
+  let viewedUsername: string | undefined
+  if (canViewOtherUsers && bill && bill.user_id === props.search.userId) {
+    viewedUsername = bill.username
+  }
   const rows = filterBillRows(query.data?.rows ?? [], props.search.vendorId)
   const vendors = billVendorTotals(rows)
   const total = props.search.vendorId
@@ -129,7 +147,9 @@ export function BillsPage(props: { search: BillSearch }) {
       t('Uncached input'),
       t('Cache read'),
       t('Cache write 5 minutes'),
+      t('Cache write 30 minutes'),
       t('Cache write 1 hour'),
+      t('Cache write 12 hours'),
       t('Other cache write'),
       t('Output tokens'),
       t('List price'),
@@ -145,7 +165,7 @@ export function BillsPage(props: { search: BillSearch }) {
         ])
       ),
     ]
-    downloadCsv('bill-summary.csv', lines)
+    downloadCsv(billExportName('bill-summary', query.data?.user_id), lines)
   }
 
   const exportDetails = () => {
@@ -159,7 +179,9 @@ export function BillsPage(props: { search: BillSearch }) {
       t('Uncached input'),
       t('Cache read'),
       t('Cache write 5 minutes'),
+      t('Cache write 30 minutes'),
       t('Cache write 1 hour'),
+      t('Cache write 12 hours'),
       t('Other cache write'),
       t('Output tokens'),
       t('List price'),
@@ -179,12 +201,16 @@ export function BillsPage(props: { search: BillSearch }) {
         ])
       }),
     ]
-    downloadCsv('bill-details.csv', lines)
+    downloadCsv(billExportName('bill-details', query.data?.user_id), lines)
   }
 
   return (
     <SectionPageLayout>
-      <SectionPageLayout.Title>{t('Bill')}</SectionPageLayout.Title>
+      <SectionPageLayout.Title>
+        {viewedUsername
+          ? t('Bill for {{username}}', { username: viewedUsername })
+          : t('Bill')}
+      </SectionPageLayout.Title>
       <SectionPageLayout.Content>
         <div className='flex flex-col gap-4'>
           <div className='flex flex-wrap items-center gap-2'>
@@ -227,6 +253,15 @@ export function BillsPage(props: { search: BillSearch }) {
               </Button>
             </div>
           </div>
+          {canViewOtherUsers ? (
+            <BillUserSearch
+              userId={props.search.userId}
+              username={viewedUsername}
+              onChange={(user) =>
+                updateSearch({ userId: user?.id })
+              }
+            />
+          ) : null}
           <BillFilters
             vendorId={props.search.vendorId ?? ''}
             model={props.search.model ?? ''}

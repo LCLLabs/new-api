@@ -24,6 +24,7 @@ import { BillsPage } from '@/features/bills'
 const billSearchSchema = z.object({
   start: z.number().optional(),
   end: z.number().optional(),
+  userId: z.number().int().positive().optional().catch(undefined),
   vendorId: z.string().optional().catch(''),
   model: z.string().optional().catch(''),
   token: z.string().optional().catch(''),

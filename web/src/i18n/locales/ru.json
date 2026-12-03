@@ -5,6 +5,7 @@
     "10000": "10000",
     "_copy": "_копировать",
     "Absolute HTTP(S) destination for the root path redirect": "Абсолютный HTTP(S)-адрес назначения для перенаправления корня",
+    "Bill for {{username}}": "Счёт пользователя {{username}}",
     "Cannot clear the root redirect URL while root redirect is enabled.": "Нельзя очистить URL перенаправления, пока включено перенаправление корня.",
     "Cannot enable root redirect. Enter a valid absolute HTTP(S) redirect URL first.": "Нельзя включить перенаправление корня. Сначала укажите действительный абсолютный HTTP(S) URL.",
     "Combined": "Сводка",
@@ -13,9 +14,12 @@
     "Enter an absolute HTTP(S) URL without credentials": "Введите абсолютный HTTP(S) URL без учётных данных",
     "Redirect root path": "Перенаправлять корневой путь",
     "Root redirect URL": "URL перенаправления корня",
+    "Search by username": "Поиск по имени пользователя",
     "Task pricing not configured": "Тарификация задач не настроена",
+    "User #{{id}}": "Пользователь № {{id}}",
     "View by vendor": "По производителям",
     "View separately": "Раздельно",
+    "Viewing {{username}} (#{{id}})": "Просмотр {{username}} (№ {{id}})",
     "When enabled, GET / redirects to the URL below. Paths such as /sign-in are not redirected.": "При включении GET / перенаправляется на URL ниже. Пути вроде /sign-in не перенаправляются.",
     "，": ", ",
     ", and": ", и",
@@ -7786,6 +7790,8 @@
     "Usage statement by vendor, model, token, and group.": "Сводка расхода по поставщику, модели, токену и группе.",
     "Model vendor": "Производитель",
     "All model vendors": "Все производители",
-    "Discount coefficient": "Коэффициент скидки"
+    "Discount coefficient": "Коэффициент скидки",
+    "Cache write 30 minutes": "Запись кэша на 30 минут",
+    "Cache write 12 hours": "Запись кэша на 12 часов"
   }
 }

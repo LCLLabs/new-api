@@ -5,6 +5,7 @@
     "10000": "10000",
     "_copy": "_copy",
     "Absolute HTTP(S) destination for the root path redirect": "ルートパスリダイレクト先の絶対 HTTP(S) URL",
+    "Bill for {{username}}": "{{username}} の請求書",
     "Cannot clear the root redirect URL while root redirect is enabled.": "ルートパスリダイレクトが有効な間は、リダイレクト URL を空にできません。",
     "Cannot enable root redirect. Enter a valid absolute HTTP(S) redirect URL first.": "ルートパスリダイレクトを有効にできません。先に有効な絶対 HTTP(S) URL を入力してください。",
     "Combined": "合算",
@@ -13,9 +14,12 @@
     "Enter an absolute HTTP(S) URL without credentials": "認証情報を含まない絶対 HTTP(S) URL を入力してください",
     "Redirect root path": "ルートパスをリダイレクト",
     "Root redirect URL": "ルートリダイレクト URL",
+    "Search by username": "ユーザー名で検索",
     "Task pricing not configured": "タスク料金が未設定",
+    "User #{{id}}": "ユーザー #{{id}}",
     "View by vendor": "メーカー別に表示",
     "View separately": "分けて表示",
+    "Viewing {{username}} (#{{id}})": "{{username}}（#{{id}}）を表示中",
     "When enabled, GET / redirects to the URL below. Paths such as /sign-in are not redirected.": "有効にすると GET / は下の URL へリダイレクトされます。/sign-in などのパスは対象外です。",
     "，": "、",
     ", and": "、および",
@@ -7786,6 +7790,8 @@
     "Usage statement by vendor, model, token, and group.": "ベンダー、モデル、トークン、グループごとの利用明細です。",
     "Model vendor": "メーカー",
     "All model vendors": "すべてのメーカー",
-    "Discount coefficient": "割引係数"
+    "Discount coefficient": "割引係数",
+    "Cache write 30 minutes": "キャッシュ書き込み 30 分",
+    "Cache write 12 hours": "キャッシュ書き込み 12 時間"
   }
 }

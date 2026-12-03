@@ -18,9 +18,11 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { describe, expect, it } from 'vitest'
 
-import type { BillDetail } from '../types'
+import { ROLE } from '@/lib/roles'
+
 import {
   billPageRows,
+  billQueryTarget,
   billRange,
   billRequestParams,
   usageLogSearch,
@@ -30,6 +32,7 @@ import {
   billVendorTotals,
   filterBillRows,
 } from '../lib/vendor'
+import type { BillDetail } from '../types'
 
 const now = new Date(2026, 10, 24, 15, 30, 0)
 
@@ -62,6 +65,22 @@ describe('bill request parameters', () => {
       group: 'default',
     })
   })
+
+  it('sends another user only for a super admin', () => {
+    const search = { start: 10, end: 20, userId: 2 }
+    expect(billQueryTarget(search, ROLE.USER, now)).toEqual({
+      path: '/api/log/self/bill',
+      params: { start_timestamp: 10, end_timestamp: 20 },
+    })
+    expect(billQueryTarget(search, ROLE.ADMIN, now)).toEqual({
+      path: '/api/log/self/bill',
+      params: { start_timestamp: 10, end_timestamp: 20 },
+    })
+    expect(billQueryTarget(search, ROLE.SUPER_ADMIN, now)).toEqual({
+      path: '/api/log/bill',
+      params: { start_timestamp: 10, end_timestamp: 20, user_id: 2 },
+    })
+  })
 })
 
 describe('bill pages and usage-log links', () => {
@@ -84,7 +103,9 @@ describe('bill pages and usage-log links', () => {
       uncached_input: 0,
       cache_read: 0,
       cache_write_5m: 0,
+      cache_write_30m: 0,
       cache_write_1h: 0,
+      cache_write_12h: 0,
       cache_write_other: 0,
       output_tokens: 0,
       actual_quota: 1,
@@ -93,11 +114,16 @@ describe('bill pages and usage-log links', () => {
     expect(usageLogSearch(row, 10, 20)).toMatchObject({
       model: 'claude',
       token: 'trial',
+      tokenId: 3,
       group: 'default',
       startTime: 10000,
       endTime: 20000,
       type: ['2', '6'],
     })
+    expect(
+      usageLogSearch({ ...row, token_id: 0, token_name: 'plain' }, 10, 20)
+        .tokenId
+    ).toBeUndefined()
   })
 })
 
@@ -114,7 +140,9 @@ function billRow(model: string, quota: number): BillDetail {
     uncached_input: 0,
     cache_read: 0,
     cache_write_5m: 0,
+    cache_write_30m: 0,
     cache_write_1h: 0,
+    cache_write_12h: 0,
     cache_write_other: 0,
     output_tokens: 0,
     actual_quota: quota,
@@ -153,7 +181,12 @@ describe('bill vendor names', () => {
 
   it('keeps one dynamic rate and still sums list prices when rates differ', () => {
     const same = billVendorTotals([
-      { ...billRow('gpt-4o', 40), list_quota: 50, discount: 0.8, dynamic: true },
+      {
+        ...billRow('gpt-4o', 40),
+        list_quota: 50,
+        discount: 0.8,
+        dynamic: true,
+      },
       {
         ...billRow('gpt-4o-mini', 40),
         list_quota: 50,
@@ -166,7 +199,12 @@ describe('bill vendor names', () => {
     expect(same[0]?.dynamic).toBe(true)
 
     const mixed = billVendorTotals([
-      { ...billRow('gpt-4o', 40), list_quota: 50, discount: 0.8, dynamic: true },
+      {
+        ...billRow('gpt-4o', 40),
+        list_quota: 50,
+        discount: 0.8,
+        dynamic: true,
+      },
       { ...billRow('gpt-4o-mini', 80), list_quota: 80, discount: 1 },
     ])
     expect(mixed[0]?.list_quota).toBe(130)

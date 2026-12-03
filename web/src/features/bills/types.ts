@@ -21,7 +21,9 @@ export type BillMetrics = {
   uncached_input: number
   cache_read: number
   cache_write_5m: number
+  cache_write_30m: number
   cache_write_1h: number
+  cache_write_12h: number
   cache_write_other: number
   output_tokens: number
   actual_quota: number
@@ -65,9 +67,15 @@ export type UserBill = {
 export type BillSearch = {
   start?: number
   end?: number
+  userId?: number
   vendorId?: string
   model?: string
   token?: string
   group?: string
   page?: number
+}
+
+export type UserBillSubject = UserBill & {
+  user_id?: number
+  username?: string
 }

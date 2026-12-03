@@ -5,6 +5,7 @@
     "10000": "10000",
     "_copy": "_copy",
     "Absolute HTTP(S) destination for the root path redirect": "Absolute HTTP(S) destination for the root path redirect",
+    "Bill for {{username}}": "Bill for {{username}}",
     "Cannot clear the root redirect URL while root redirect is enabled.": "Cannot clear the root redirect URL while root redirect is enabled.",
     "Cannot enable root redirect. Enter a valid absolute HTTP(S) redirect URL first.": "Cannot enable root redirect. Enter a valid absolute HTTP(S) redirect URL first.",
     "Combined": "Combined",
@@ -13,9 +14,12 @@
     "Enter an absolute HTTP(S) URL without credentials": "Enter an absolute HTTP(S) URL without credentials",
     "Redirect root path": "Redirect root path",
     "Root redirect URL": "Root redirect URL",
+    "Search by username": "Search by username",
     "Task pricing not configured": "Task pricing not configured",
+    "User #{{id}}": "User #{{id}}",
     "View by vendor": "View by vendor",
     "View separately": "View separately",
+    "Viewing {{username}} (#{{id}})": "Viewing {{username}} (#{{id}})",
     "When enabled, GET / redirects to the URL below. Paths such as /sign-in are not redirected.": "When enabled, GET / redirects to the URL below. Paths such as /sign-in are not redirected.",
     "，": ", ",
     ", and": ", and",
@@ -7818,6 +7822,8 @@
     "Usage statement by vendor, model, token, and group.": "Usage statement by vendor, model, token, and group.",
     "Model vendor": "Model vendor",
     "All model vendors": "All model vendors",
-    "Discount coefficient": "Discount coefficient"
+    "Discount coefficient": "Discount coefficient",
+    "Cache write 30 minutes": "Cache write 30 minutes",
+    "Cache write 12 hours": "Cache write 12 hours"
   }
 }

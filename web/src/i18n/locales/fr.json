@@ -5,6 +5,7 @@
     "10000": "10000",
     "_copy": "_copie",
     "Absolute HTTP(S) destination for the root path redirect": "Destination HTTP(S) absolue pour la redirection de la racine",
+    "Bill for {{username}}": "Facture de {{username}}",
     "Cannot clear the root redirect URL while root redirect is enabled.": "Impossible d’effacer l’URL de redirection tant que la redirection de la racine est activée.",
     "Cannot enable root redirect. Enter a valid absolute HTTP(S) redirect URL first.": "Impossible d’activer la redirection de la racine. Saisissez d’abord une URL HTTP(S) absolue valide.",
     "Combined": "Agrégé",
@@ -13,9 +14,12 @@
     "Enter an absolute HTTP(S) URL without credentials": "Saisissez une URL HTTP(S) absolue sans identifiants",
     "Redirect root path": "Rediriger la racine",
     "Root redirect URL": "URL de redirection de la racine",
+    "Search by username": "Rechercher par nom d'utilisateur",
     "Task pricing not configured": "Tarification des tâches non configurée",
+    "User #{{id}}": "Utilisateur n° {{id}}",
     "View by vendor": "Afficher par fournisseur",
     "View separately": "Vue séparée",
+    "Viewing {{username}} (#{{id}})": "Consultation de {{username}} (n° {{id}})",
     "When enabled, GET / redirects to the URL below. Paths such as /sign-in are not redirected.": "Si activé, GET / redirige vers l’URL ci-dessous. Les chemins comme /sign-in ne sont pas redirigés.",
     "，": ", ",
     ", and": ", et",
@@ -7786,6 +7790,8 @@
     "Usage statement by vendor, model, token, and group.": "Relevé d’usage par fournisseur, modèle, jeton et groupe.",
     "Model vendor": "Fournisseur",
     "All model vendors": "Tous les fournisseurs",
-    "Discount coefficient": "Coefficient de remise"
+    "Discount coefficient": "Coefficient de remise",
+    "Cache write 30 minutes": "Écriture de cache 30 minutes",
+    "Cache write 12 hours": "Écriture de cache 12 heures"
   }
 }
