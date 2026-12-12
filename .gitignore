@@ -49,3 +49,6 @@ go.work.sum
 # Python bytecode and caches.
 __pycache__/
 *.py[cod]
+
+# docs
+docs/channel/channel-routing-and-health.md
