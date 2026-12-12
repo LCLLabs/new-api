@@ -116,3 +116,46 @@ func TestRedisVerificationStoreFailureDoesNotAcceptTheCode(t *testing.T) {
 	require.Error(t, err)
 	assert.False(t, VerifyCodeWithKey("user@example.com", "123456", EmailVerificationPurpose))
 }
+
+func TestConsumeVerificationCodeIsSingleUse(t *testing.T) {
+	for _, backend := range []struct {
+		name string
+		use  func(t *testing.T)
+	}{
+		{"memory", useMemoryVerification},
+		{"redis", func(t *testing.T) { useVerificationRedis(t) }},
+	} {
+		t.Run(backend.name, func(t *testing.T) {
+			backend.use(t)
+			require.NoError(t, RegisterVerificationCodeWithKey("user@example.com", "reset-token", PasswordResetPurpose))
+
+			assert.False(t, ConsumeCodeWithKey("user@example.com", "wrong-token", PasswordResetPurpose))
+			assert.False(t, ConsumeCodeWithKey("user@example.com", "reset-token", EmailVerificationPurpose))
+			assert.False(t, ConsumeCodeWithKey("other@example.com", "reset-token", PasswordResetPurpose))
+			assert.True(t, ConsumeCodeWithKey("user@example.com", "reset-token", PasswordResetPurpose), "a wrong guess must not revoke the issued code")
+			assert.False(t, ConsumeCodeWithKey("user@example.com", "reset-token", PasswordResetPurpose), "a consumed code cannot be replayed")
+			assert.False(t, VerifyCodeWithKey("user@example.com", "reset-token", PasswordResetPurpose))
+		})
+	}
+}
+
+func TestConsumeVerificationCodeKeepsANewerCode(t *testing.T) {
+	useVerificationRedis(t)
+	require.NoError(t, RegisterVerificationCodeWithKey("user@example.com", "first", PasswordResetPurpose))
+	require.NoError(t, RegisterVerificationCodeWithKey("user@example.com", "second", PasswordResetPurpose))
+
+	// Revoking the replaced code after a failed delivery must not drop the newer one.
+	assert.False(t, ConsumeCodeWithKey("user@example.com", "first", PasswordResetPurpose))
+	assert.True(t, ConsumeCodeWithKey("user@example.com", "second", PasswordResetPurpose))
+}
+
+func TestRedisConsumeVerificationCodeRejectsExpiredAndUnavailable(t *testing.T) {
+	server := useVerificationRedis(t)
+	require.NoError(t, RegisterVerificationCodeWithKey("user@example.com", "reset-token", PasswordResetPurpose))
+	server.FastForward(time.Duration(VerificationValidMinutes)*time.Minute + time.Second)
+	assert.False(t, ConsumeCodeWithKey("user@example.com", "reset-token", PasswordResetPurpose))
+
+	require.NoError(t, RegisterVerificationCodeWithKey("user@example.com", "reset-token", PasswordResetPurpose))
+	server.Close()
+	assert.False(t, ConsumeCodeWithKey("user@example.com", "reset-token", PasswordResetPurpose))
+}

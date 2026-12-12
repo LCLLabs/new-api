@@ -56,6 +56,16 @@ func VerifyCodeWithKey(key string, code string, purpose string) bool {
 	return verifyMemoryVerificationCode(key, code, purpose)
 }
 
+// ConsumeCodeWithKey atomically verifies and removes a single-use code so
+// concurrent requests cannot replay the same token. A wrong code leaves the
+// stored code in place.
+func ConsumeCodeWithKey(key string, code string, purpose string) bool {
+	if RedisEnabled {
+		return consumeRedisVerificationCode(key, code, purpose)
+	}
+	return consumeMemoryVerificationCode(key, code, purpose)
+}
+
 func DeleteKey(key string, purpose string) {
 	if RedisEnabled {
 		deleteRedisVerificationCode(key, purpose)
@@ -85,6 +95,25 @@ func verifyMemoryVerificationCode(key string, code string, purpose string) bool 
 		return false
 	}
 	return subtle.ConstantTimeCompare([]byte(code), []byte(value.code)) == 1
+}
+
+func consumeMemoryVerificationCode(key string, code string, purpose string) bool {
+	verificationMutex.Lock()
+	defer verificationMutex.Unlock()
+	mapKey := purpose + key
+	value, okay := verificationMap[mapKey]
+	now := time.Now()
+	if !okay || int(now.Sub(value.time).Seconds()) >= VerificationValidMinutes*60 {
+		if okay {
+			delete(verificationMap, mapKey)
+		}
+		return false
+	}
+	if subtle.ConstantTimeCompare([]byte(code), []byte(value.code)) != 1 {
+		return false
+	}
+	delete(verificationMap, mapKey)
+	return true
 }
 
 func deleteMemoryVerificationCode(key string, purpose string) {
@@ -134,6 +163,27 @@ func verifyRedisVerificationCode(key string, code string, purpose string) bool {
 	}
 	expected := verificationCodeMAC(purpose, code)
 	return subtle.ConstantTimeCompare([]byte(stored), []byte(expected)) == 1
+}
+
+// consumeVerificationScript deletes the key only when it still holds the
+// expected MAC, so verify-and-delete is one atomic step across nodes.
+var consumeVerificationScript = redis.NewScript(`
+if redis.call("GET", KEYS[1]) == ARGV[1] then
+	return redis.call("DEL", KEYS[1])
+end
+return 0
+`)
+
+func consumeRedisVerificationCode(key string, code string, purpose string) bool {
+	if RDB == nil || VerificationValidMinutes <= 0 {
+		return false
+	}
+	deleted, err := consumeVerificationScript.Run(context.Background(), RDB, []string{verificationRedisKey(purpose, key)}, verificationCodeMAC(purpose, code)).Int()
+	if err != nil {
+		SysLog(LogText("failed to consume verification code: %s", err.Error()))
+		return false
+	}
+	return deleted == 1
 }
 
 func deleteRedisVerificationCode(key string, purpose string) {

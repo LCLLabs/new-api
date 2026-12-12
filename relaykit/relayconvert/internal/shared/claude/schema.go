@@ -2,286 +2,256 @@ package claude
 
 import (
 	"encoding/json"
-	"maps"
+	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/MoeForge/moego/ojson"
 	kitutil "github.com/QuantumNous/new-api/relaykit/relayconvert/kitutil"
 )
 
+// topLevelUnionKeys are the schema combinators Claude rejects at the top level
+// of input_schema ("input_schema does not support oneOf, allOf, or anyOf at the
+// top level").
+var topLevelUnionKeys = []string{"oneOf", "anyOf", "allOf"}
+
 // FunctionParametersToInputSchema returns function parameters as a Claude
 // input_schema, adding type and properties when they are missing or null.
-// Top-level oneOf/anyOf/allOf are flattened into a plain object root because
-// Anthropic rejects those composition keywords at the top level of
-// input_schema; nested composition is left unchanged. Otherwise the client's
-// bytes are kept so property order is preserved when no flatten is needed.
-// ok is false when parameters are not a JSON object; the result is then an
-// empty object schema.
-func FunctionParametersToInputSchema(parameters json.RawMessage) (schema json.RawMessage, ok bool) {
+// A top-level oneOf, anyOf or allOf is flattened into one object schema (see
+// flattenTopLevelUnion) and its keywords are returned in flattened, so the
+// caller can report the loss. Otherwise the client's bytes are kept, so the
+// properties keep their order. ok is false when parameters are not a JSON
+// object; the result is then an empty object schema.
+func FunctionParametersToInputSchema(parameters json.RawMessage) (schema json.RawMessage, flattened []string, ok bool) {
 	empty := json.RawMessage(`{"type":"object","properties":{}}`)
 	switch kitutil.GetJsonType(parameters) {
 	case "unknown", "null":
-		return empty, true
+		return empty, nil, true
 	case "object":
 	default:
-		return empty, false
+		return empty, nil, false
 	}
 	var fields struct {
 		Type       json.RawMessage `json:"type"`
 		Properties json.RawMessage `json:"properties"`
 	}
 	if err := kitutil.Unmarshal(parameters, &fields); err != nil {
-		return empty, false
+		return empty, nil, false
 	}
 	schema = parameters
 	var err error
+	if schema, flattened, err = flattenTopLevelUnion(schema); err != nil {
+		return empty, nil, false
+	}
+	if len(flattened) > 0 {
+		fields.Type = json.RawMessage(`"object"`)
+		fields.Properties = json.RawMessage(`{}`)
+	}
 	if len(fields.Type) == 0 || kitutil.GetJsonType(fields.Type) == "null" {
 		if schema, err = ojson.SetRawBytes(schema, "type", []byte(`"object"`)); err != nil {
-			return empty, false
+			return empty, nil, false
 		}
 	}
 	if len(fields.Properties) == 0 || kitutil.GetJsonType(fields.Properties) == "null" {
 		if schema, err = ojson.SetRawBytes(schema, "properties", []byte(`{}`)); err != nil {
-			return empty, false
+			return empty, nil, false
 		}
 	}
-	flattened, changed, flattenOK := flattenTopLevelComposition(schema)
-	if !flattenOK {
-		return empty, false
-	}
-	if changed {
-		return flattened, true
-	}
-	return schema, true
+	return schema, flattened, true
 }
 
-func flattenTopLevelComposition(schema json.RawMessage) (json.RawMessage, bool, bool) {
-	var root map[string]any
-	if err := kitutil.Unmarshal(schema, &root); err != nil {
-		return nil, false, false
-	}
-	defs, _ := root["$defs"].(map[string]any)
-	if defs == nil {
-		defs, _ = root["definitions"].(map[string]any)
-	}
-	changed := false
-	for _, key := range []string{"allOf", "anyOf", "oneOf"} {
-		raw, exists := root[key]
-		if !exists {
-			continue
+// flattenTopLevelUnion rewrites a schema whose top level is a oneOf, anyOf or
+// allOf into a single object schema Claude accepts:
+//
+//   - properties of the top level and of every branch are merged in document
+//     order; a name whose schemas differ becomes a nested anyOf of the
+//     distinct schemas;
+//   - required is the top level's required plus, per keyword, the
+//     intersection of the branches' required for oneOf/anyOf and the union
+//     for allOf;
+//   - the union keywords are removed and type is set to "object"; every other
+//     top-level keyword (description, additionalProperties, ...) is kept.
+//
+// The schema is returned unchanged, with flattened nil, when no union keyword
+// is present at the top level.
+func flattenTopLevelUnion(schema json.RawMessage) (json.RawMessage, []string, error) {
+	root := ojson.ParseBytes(schema)
+	var flattened []string
+	for _, key := range topLevelUnionKeys {
+		if root.Get(key).Exists() {
+			flattened = append(flattened, key)
 		}
-		branches, ok := raw.([]any)
-		if !ok || len(branches) == 0 {
-			continue
-		}
-		objects := make([]map[string]any, 0, len(branches))
-		for _, branch := range branches {
-			resolved := resolveSchemaBranch(branch, defs, 0)
-			for _, object := range objectSchemas(resolved, defs, 0) {
-				objects = append(objects, object)
+	}
+	if len(flattened) == 0 {
+		return schema, nil, nil
+	}
+
+	var names []string
+	variants := map[string][]json.RawMessage{}
+	addProperties := func(object ojson.Result) {
+		object.Get("properties").ForEach(func(name, value ojson.Result) bool {
+			key := name.String()
+			raw := json.RawMessage(value.Raw)
+			existing, seen := variants[key]
+			if !seen {
+				names = append(names, key)
 			}
-		}
-		if len(objects) == 0 {
-			continue
-		}
-		mergeObjectSchemasIntoRoot(root, objects, key == "allOf")
-		delete(root, key)
-		changed = true
-	}
-	if !changed {
-		return schema, false, true
-	}
-	if root["type"] == nil {
-		root["type"] = "object"
-	}
-	if root["properties"] == nil {
-		root["properties"] = map[string]any{}
-	}
-	out, err := kitutil.Marshal(root)
-	if err != nil {
-		return nil, false, false
-	}
-	return out, true, true
-}
-
-func resolveSchemaBranch(branch any, defs map[string]any, depth int) any {
-	if depth > 8 {
-		return branch
-	}
-	obj, ok := branch.(map[string]any)
-	if !ok {
-		return branch
-	}
-	ref, _ := obj["$ref"].(string)
-	if ref == "" || len(obj) != 1 {
-		return obj
-	}
-	name, ok := localDefName(ref)
-	if !ok || defs == nil {
-		return obj
-	}
-	target, exists := defs[name]
-	if !exists {
-		return obj
-	}
-	return resolveSchemaBranch(target, defs, depth+1)
-}
-
-func localDefName(ref string) (string, bool) {
-	for _, prefix := range []string{"#/$defs/", "#/definitions/"} {
-		if name, ok := strings.CutPrefix(ref, prefix); ok && name != "" && !strings.Contains(name, "/") {
-			return name, true
-		}
-	}
-	return "", false
-}
-
-func objectSchemas(schema any, defs map[string]any, depth int) []map[string]any {
-	if depth > 8 {
-		return nil
-	}
-	resolved := resolveSchemaBranch(schema, defs, 0)
-	obj, ok := resolved.(map[string]any)
-	if !ok {
-		return nil
-	}
-	for _, key := range []string{"allOf", "anyOf", "oneOf"} {
-		raw, exists := obj[key]
-		if !exists {
-			continue
-		}
-		branches, ok := raw.([]any)
-		if !ok {
-			continue
-		}
-		out := make([]map[string]any, 0, len(branches))
-		for _, branch := range branches {
-			out = append(out, objectSchemas(branch, defs, depth+1)...)
-		}
-		if len(out) > 0 {
-			return out
-		}
-	}
-	if isObjectSchema(obj) {
-		return []map[string]any{obj}
-	}
-	return nil
-}
-
-func isObjectSchema(obj map[string]any) bool {
-	if props, ok := obj["properties"].(map[string]any); ok && props != nil {
-		return true
-	}
-	switch typ := obj["type"].(type) {
-	case string:
-		return typ == "object"
-	case []any:
-		for _, item := range typ {
-			if s, ok := item.(string); ok && s == "object" {
-				return true
+			var decoded any
+			if err := kitutil.Unmarshal(raw, &decoded); err != nil {
+				decoded = value.Raw
 			}
-		}
-	}
-	return false
-}
-
-func mergeObjectSchemasIntoRoot(root map[string]any, objects []map[string]any, allOf bool) {
-	existingProps, _ := root["properties"].(map[string]any)
-	if existingProps == nil {
-		existingProps = map[string]any{}
-	}
-	merged := map[string][]any{}
-	for key, prop := range existingProps {
-		merged[key] = []any{prop}
-	}
-	requiredSets := make([]map[string]struct{}, 0, len(objects))
-	for _, object := range objects {
-		props, _ := object["properties"].(map[string]any)
-		for key, prop := range props {
-			variants := merged[key]
-			if !containsSchemaVariant(variants, prop) {
-				merged[key] = append(variants, prop)
+			if !slices.ContainsFunc(existing, func(other json.RawMessage) bool {
+				var otherDecoded any
+				if err := kitutil.Unmarshal(other, &otherDecoded); err != nil {
+					otherDecoded = string(other)
+				}
+				return reflect.DeepEqual(otherDecoded, decoded)
+			}) {
+				variants[key] = append(existing, raw)
 			}
-		}
-		requiredSets = append(requiredSets, requiredSet(object["required"]))
-	}
-	properties := make(map[string]any, len(merged))
-	for key, variants := range merged {
-		if len(variants) == 1 {
-			properties[key] = variants[0]
-			continue
-		}
-		properties[key] = map[string]any{"anyOf": variants}
-	}
-	root["properties"] = properties
-	if required := mergeRequired(requiredSets, allOf); len(required) > 0 {
-		root["required"] = required
-	} else {
-		delete(root, "required")
-	}
-}
-
-func containsSchemaVariant(variants []any, candidate any) bool {
-	cand, err := kitutil.Marshal(candidate)
-	if err != nil {
-		return false
-	}
-	for _, existing := range variants {
-		got, err := kitutil.Marshal(existing)
-		if err != nil {
-			continue
-		}
-		if string(got) == string(cand) {
 			return true
+		})
+	}
+	required := stringArray(root.Get("required"))
+	addProperties(root)
+	for _, key := range flattened {
+		var branchRequired []string
+		first := true
+		var branches []ojson.Result
+		for _, branch := range root.Get(key).Array() {
+			branches = append(branches, expandUnionBranch(root, branch, 0)...)
+		}
+		for _, branch := range branches {
+			addProperties(branch)
+			branchNames := stringArray(branch.Get("required"))
+			switch {
+			case key == "allOf":
+				branchRequired = appendMissing(branchRequired, branchNames...)
+			case first:
+				branchRequired = branchNames
+			default:
+				branchRequired = slices.DeleteFunc(branchRequired, func(name string) bool { return !slices.Contains(branchNames, name) })
+			}
+			first = false
+		}
+		required = appendMissing(required, branchRequired...)
+	}
+
+	properties := []byte{'{'}
+	for i, name := range names {
+		if i > 0 {
+			properties = append(properties, ',')
+		}
+		properties = ojson.AppendJSONString(properties, name)
+		properties = append(properties, ':')
+		if schemas := variants[name]; len(schemas) == 1 {
+			properties = append(properties, schemas[0]...)
+		} else {
+			anyOf, err := kitutil.Marshal(map[string][]json.RawMessage{"anyOf": schemas})
+			if err != nil {
+				return nil, nil, err
+			}
+			properties = append(properties, anyOf...)
 		}
 	}
-	return false
+	properties = append(properties, '}')
+
+	out := slices.Clone(schema)
+	var err error
+	for _, key := range flattened {
+		if out, err = ojson.DeleteBytes(out, key); err != nil {
+			return nil, nil, err
+		}
+	}
+	if out, err = ojson.SetRawBytes(out, "type", []byte(`"object"`)); err != nil {
+		return nil, nil, err
+	}
+	if out, err = ojson.SetRawBytes(out, "properties", properties); err != nil {
+		return nil, nil, err
+	}
+	if len(required) == 0 {
+		out, err = ojson.DeleteBytes(out, "required")
+	} else {
+		var requiredJSON []byte
+		if requiredJSON, err = kitutil.Marshal(required); err == nil {
+			out, err = ojson.SetRawBytes(out, "required", requiredJSON)
+		}
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	return out, flattened, nil
 }
 
-func requiredSet(raw any) map[string]struct{} {
-	out := map[string]struct{}{}
-	list, ok := raw.([]any)
-	if !ok {
+// expandUnionBranch returns the object schemas a top-level union branch stands
+// for. A branch that is only a local "#/$defs/..." or "#/definitions/..."
+// reference is replaced by its definition, and a branch without properties
+// that is itself a oneOf, anyOf or allOf is expanded into its branches, so
+// generated schemas such as zod's keep their properties after flattening.
+func expandUnionBranch(root ojson.Result, branch ojson.Result, depth int) []ojson.Result {
+	if depth > 8 {
+		return []ojson.Result{branch}
+	}
+	if ref := branch.Get("$ref"); ref.Type == ojson.String && len(branch.Map()) == 1 {
+		if target, ok := localDefinition(root, ref.String()); ok {
+			return expandUnionBranch(root, target, depth+1)
+		}
+		return []ojson.Result{branch}
+	}
+	if branch.Get("properties").Exists() {
+		return []ojson.Result{branch}
+	}
+	for _, key := range topLevelUnionKeys {
+		nested := branch.Get(key)
+		if !nested.IsArray() {
+			continue
+		}
+		var out []ojson.Result
+		for _, child := range nested.Array() {
+			out = append(out, expandUnionBranch(root, child, depth+1)...)
+		}
 		return out
 	}
-	for _, item := range list {
-		if name, ok := item.(string); ok && name != "" {
-			out[name] = struct{}{}
-		}
-	}
-	return out
+	return []ojson.Result{branch}
 }
 
-func mergeRequired(sets []map[string]struct{}, allOf bool) []any {
-	if len(sets) == 0 {
-		return nil
-	}
-	var merged map[string]struct{}
-	if allOf {
-		merged = map[string]struct{}{}
-		for _, set := range sets {
-			for key := range set {
-				merged[key] = struct{}{}
-			}
+// localDefinition looks up a "#/$defs/name" or "#/definitions/name" reference
+// by exact key, so names containing path syntax are not misread.
+func localDefinition(root ojson.Result, ref string) (ojson.Result, bool) {
+	for _, container := range []string{"$defs", "definitions"} {
+		name, ok := strings.CutPrefix(ref, "#/"+container+"/")
+		if !ok || name == "" || strings.Contains(name, "/") {
+			continue
 		}
-	} else {
-		merged = maps.Clone(sets[0])
-		for _, set := range sets[1:] {
-			next := map[string]struct{}{}
-			for key := range merged {
-				if _, ok := set[key]; ok {
-					next[key] = struct{}{}
-				}
+		var found ojson.Result
+		var exists bool
+		root.Get(container).ForEach(func(key, value ojson.Result) bool {
+			if key.String() == name {
+				found, exists = value, true
+				return false
 			}
-			merged = next
+			return true
+		})
+		return found, exists
+	}
+	return ojson.Result{}, false
+}
+
+func stringArray(value ojson.Result) []string {
+	var values []string
+	for _, item := range value.Array() {
+		if item.Type == ojson.String {
+			values = appendMissing(values, item.String())
 		}
 	}
-	if len(merged) == 0 {
-		return nil
+	return values
+}
+
+func appendMissing(values []string, items ...string) []string {
+	for _, item := range items {
+		if !slices.Contains(values, item) {
+			values = append(values, item)
+		}
 	}
-	keys := make([]any, 0, len(merged))
-	for key := range merged {
-		keys = append(keys, key)
-	}
-	return keys
+	return values
 }
