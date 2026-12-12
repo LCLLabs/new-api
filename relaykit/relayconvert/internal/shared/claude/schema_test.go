@@ -5,94 +5,83 @@ import (
 	"os"
 	"testing"
 
+	kitutil "github.com/QuantumNous/new-api/relaykit/relayconvert/kitutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-func TestFunctionParametersToInputSchemaFlattensTopLevelOneOf(t *testing.T) {
-	schema, ok := FunctionParametersToInputSchema(json.RawMessage(`{
-		"type":"object",
-		"properties":{},
-		"oneOf":[
-			{"type":"object","properties":{"mode":{"type":"string","enum":["view"]},"id":{"type":"string"}},"required":["mode","id"]},
-			{"type":"object","properties":{"mode":{"type":"string","enum":["delete"]},"id":{"type":"string"}},"required":["mode","id"]}
-		]
-	}`))
-	require.True(t, ok)
+func TestFunctionParametersToInputSchemaFlattensTopLevelUnion(t *testing.T) {
+	t.Parallel()
 
-	var got map[string]any
-	require.NoError(t, json.Unmarshal(schema, &got))
-	assert.NotContains(t, got, "oneOf")
-	assert.Equal(t, "object", got["type"])
-	props := got["properties"].(map[string]any)
-	assert.Contains(t, props, "mode")
-	assert.Contains(t, props, "id")
-	mode := props["mode"].(map[string]any)
-	assert.Contains(t, mode, "anyOf")
-	required := asStringSet(got["required"])
-	assert.Equal(t, map[string]struct{}{"mode": {}, "id": {}}, required)
+	tests := []struct {
+		name      string
+		in        string
+		want      string
+		flattened []string
+	}{
+		{
+			name: "no union keeps the client's bytes",
+			in:   `{"type":"object","properties":{"z":{"type":"string"},"a":{"type":"integer","anyOf":[{"minimum":1}]}},"required":["z"]}`,
+			want: `{"type":"object","properties":{"z":{"type":"string"},"a":{"type":"integer","anyOf":[{"minimum":1}]}},"required":["z"]}`,
+		},
+		{
+			name:      "oneOf with disjoint properties",
+			in:        `{"description":"Update an automation","oneOf":[{"type":"object","properties":{"id":{"type":"string"},"name":{"type":"string"}},"required":["id","name"]},{"type":"object","properties":{"id":{"type":"string"},"enabled":{"type":"boolean"}},"required":["id","enabled"]}],"additionalProperties":false}`,
+			want:      `{"description":"Update an automation","additionalProperties":false,"type":"object","properties":{"id":{"type":"string"},"name":{"type":"string"},"enabled":{"type":"boolean"}},"required":["id"]}`,
+			flattened: []string{"oneOf"},
+		},
+		{
+			name:      "same-name properties with different schemas become anyOf",
+			in:        `{"anyOf":[{"properties":{"when":{"type":"string"}}},{"properties":{"when":{"type":"integer"}}},{"properties":{"when":{ "type" : "string" }}}]}`,
+			want:      `{"type":"object","properties":{"when":{"anyOf":[{"type":"string"},{"type":"integer"}]}}}`,
+			flattened: []string{"anyOf"},
+		},
+		{
+			name:      "allOf required is the union plus the top level's",
+			in:        `{"type":"object","required":["mode"],"properties":{"mode":{"type":"string"}},"allOf":[{"properties":{"a":{"type":"string"}},"required":["a"]},{"properties":{"b":{"type":"string"}},"required":["b","a"]}]}`,
+			want:      `{"type":"object","required":["mode","a","b"],"properties":{"mode":{"type":"string"},"a":{"type":"string"},"b":{"type":"string"}}}`,
+			flattened: []string{"allOf"},
+		},
+		{
+			name:      "branches without properties contribute nothing and empty required is dropped",
+			in:        `{"oneOf":[{"properties":{"id":{"type":"string"}},"required":["id"]},{"required":["id"]},{"type":"object"}]}`,
+			want:      `{"type":"object","properties":{"id":{"type":"string"}}}`,
+			flattened: []string{"oneOf"},
+		},
+		{
+			name:      "oneOf of local refs and a nested union",
+			in:        `{"$defs":{"view":{"type":"object","properties":{"mode":{"const":"view"},"id":{"type":"string"}},"required":["mode","id"]},"edit":{"oneOf":[{"$ref":"#/$defs/rename"},{"type":"object","properties":{"mode":{"const":"delete"},"id":{"type":"string"}},"required":["mode","id"]}]},"rename":{"type":"object","properties":{"mode":{"const":"rename"},"id":{"type":"string"},"name":{"type":"string"}},"required":["mode","id","name"]}},"oneOf":[{"$ref":"#/$defs/view"},{"$ref":"#/$defs/edit"}]}`,
+			want:      `{"$defs":{"view":{"type":"object","properties":{"mode":{"const":"view"},"id":{"type":"string"}},"required":["mode","id"]},"edit":{"oneOf":[{"$ref":"#/$defs/rename"},{"type":"object","properties":{"mode":{"const":"delete"},"id":{"type":"string"}},"required":["mode","id"]}]},"rename":{"type":"object","properties":{"mode":{"const":"rename"},"id":{"type":"string"},"name":{"type":"string"}},"required":["mode","id","name"]}},"type":"object","properties":{"mode":{"anyOf":[{"const":"view"},{"const":"rename"},{"const":"delete"}]},"id":{"type":"string"},"name":{"type":"string"}},"required":["mode","id"]}`,
+			flattened: []string{"oneOf"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, flattened, ok := FunctionParametersToInputSchema(json.RawMessage(tt.in))
+			require.True(t, ok)
+			assert.Equal(t, tt.flattened, flattened)
+			if tt.flattened == nil {
+				assert.Equal(t, tt.want, string(got))
+				return
+			}
+			assert.JSONEq(t, tt.want, string(got))
+		})
+	}
 }
 
-func TestFunctionParametersToInputSchemaKeepsNestedOneOf(t *testing.T) {
-	schema, ok := FunctionParametersToInputSchema(json.RawMessage(`{
-		"type":"object",
-		"properties":{
-			"target":{"oneOf":[{"type":"object","properties":{"a":{"type":"string"}}},{"type":"object","properties":{"b":{"type":"string"}}}]}
-		}
-	}`))
-	require.True(t, ok)
-	var got map[string]any
-	require.NoError(t, json.Unmarshal(schema, &got))
-	assert.NotContains(t, got, "oneOf")
-	target := got["properties"].(map[string]any)["target"].(map[string]any)
-	assert.Contains(t, target, "oneOf")
-}
-
-func TestFunctionParametersToInputSchemaFlattensAutomationUpdateArchive(t *testing.T) {
+func TestFunctionParametersToInputSchemaKeepsPropertiesOfGeneratedRefUnion(t *testing.T) {
 	params, err := os.ReadFile("testdata/automation_update_params.json")
 	require.NoError(t, err)
-	schema, ok := FunctionParametersToInputSchema(params)
+	schema, flattened, ok := FunctionParametersToInputSchema(params)
 	require.True(t, ok)
+	assert.Equal(t, []string{"oneOf"}, flattened)
 	var got map[string]any
-	require.NoError(t, json.Unmarshal(schema, &got))
+	require.NoError(t, kitutil.Unmarshal(schema, &got))
 	assert.NotContains(t, got, "oneOf")
-	assert.NotContains(t, got, "anyOf")
-	assert.NotContains(t, got, "allOf")
 	assert.Equal(t, "object", got["type"])
-	props := got["properties"].(map[string]any)
-	assert.NotEmpty(t, props)
+	assert.Contains(t, got, "$defs")
+	props, _ := got["properties"].(map[string]any)
 	assert.Contains(t, props, "mode")
 	assert.Contains(t, props, "id")
-	assert.Contains(t, got, "$defs")
-}
-
-func TestFunctionParametersToInputSchemaAllOfUnionsRequired(t *testing.T) {
-	schema, ok := FunctionParametersToInputSchema(json.RawMessage(`{
-		"allOf":[
-			{"type":"object","properties":{"a":{"type":"string"}},"required":["a"]},
-			{"type":"object","properties":{"b":{"type":"number"}},"required":["b"]}
-		]
-	}`))
-	require.True(t, ok)
-	var got map[string]any
-	require.NoError(t, json.Unmarshal(schema, &got))
-	assert.NotContains(t, got, "allOf")
-	props := got["properties"].(map[string]any)
-	assert.Contains(t, props, "a")
-	assert.Contains(t, props, "b")
-	assert.Equal(t, map[string]struct{}{"a": {}, "b": {}}, asStringSet(got["required"]))
-}
-
-func asStringSet(raw any) map[string]struct{} {
-	out := map[string]struct{}{}
-	list, ok := raw.([]any)
-	if !ok {
-		return out
-	}
-	for _, item := range list {
-		if s, ok := item.(string); ok {
-			out[s] = struct{}{}
-		}
-	}
-	return out
 }
