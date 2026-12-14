@@ -396,6 +396,10 @@ func TestDistributeModelAvailability(t *testing.T) {
 						path := common.GetStringIfEmpty(tc.path, "/v1/chat/completions")
 						router := gin.New()
 						router.POST(path, func(c *gin.Context) {
+							c.Next()
+							// The [REQ-RES] log reads the requested model from here, also when routing fails.
+							assert.Equal(t, tc.model, common.GetContextKeyString(c, constant.ContextKeyOriginalModel))
+						}, func(c *gin.Context) {
 							common.SetContextKey(c, constant.ContextKeyUsingGroup, tc.group)
 							common.SetContextKey(c, constant.ContextKeyUserGroup, "default")
 							if tc.tokenGroups != nil {
