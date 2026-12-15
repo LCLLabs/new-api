@@ -96,6 +96,27 @@ func fillReqResIdentityFromContext(record map[string]any, keys map[string]any) {
 	} else if group, ok := keys["group"].(string); ok && group != "" {
 		record["group"] = group
 	}
+	// A failed request has no consume log, so the model and channels come from
+	// the request context. channel_id is the last channel tried; use_channel
+	// lists every channel tried, in order.
+	if modelName, ok := keys[string(constant.ContextKeyOriginalModel)].(string); ok && modelName != "" {
+		record["model_name"] = modelName
+	}
+	if channelID, ok := contextInt(keys, string(constant.ContextKeyChannelId)); ok && channelID > 0 {
+		record["channel_id"] = strconv.Itoa(channelID)
+	}
+	if name, ok := keys[string(constant.ContextKeyChannelName)].(string); ok && name != "" {
+		record["channel_name"] = name
+	}
+	if channelType, ok := contextInt(keys, string(constant.ContextKeyChannelType)); ok && channelType > 0 {
+		record["channel_type"] = channelType
+	}
+	if used, ok := keys["use_channel"].([]string); ok && len(used) > 0 {
+		record["use_channel"] = used
+	}
+	if isStream, ok := keys[string(constant.ContextKeyIsStream)].(bool); ok {
+		record["is_stream"] = strconv.FormatBool(isStream)
+	}
 }
 
 func contextInt(keys map[string]any, key string) (int, bool) {

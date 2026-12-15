@@ -50,6 +50,11 @@ func Distribute() func(c *gin.Context) {
 			abortWithOpenAiMessageKey(c, invalidRequestStatus(err), i18n.MsgDistributorInvalidRequest, map[string]any{"Error": err.Error()})
 			return
 		}
+		// Record the requested model before any rejection below, so the
+		// [REQ-RES] log names it even when no channel is selected.
+		if modelRequest.Model != "" {
+			common.SetContextKey(c, constant.ContextKeyOriginalModel, modelRequest.Model)
+		}
 		_, pinned, _ := constraints.ResolvedPin()
 		if !pinned {
 			// Select a channel for the user

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -229,6 +230,48 @@ func TestRelayReqResLogFillsIdentityFromContextWithoutConsumeLog(t *testing.T) {
 	assert.Equal(t, "7", record["token_id"])
 	assert.Equal(t, "expired-token", record["token_name"])
 	assert.Equal(t, "default", record["group"])
+}
+
+func TestRelayReqResLogNamesModelAndChannelsOfFailedRequest(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	previousWriter := gin.DefaultWriter
+	var output bytes.Buffer
+	gin.DefaultWriter = &output
+	t.Cleanup(func() { gin.DefaultWriter = previousWriter })
+
+	router := gin.New()
+	SetUpLogger(router)
+	router.POST("/v1/messages", RouteTag("relay"), func(c *gin.Context) {
+		c.Set("id", 1)
+		common.SetContextKey(c, constant.ContextKeyUsingGroup, "default")
+		common.SetContextKey(c, constant.ContextKeyOriginalModel, "claude-fable-5-2")
+		common.SetContextKey(c, constant.ContextKeyIsStream, true)
+		for _, channel := range []struct {
+			id   int
+			name string
+		}{{11, "claude-org-a"}, {15, "claude-org-b"}} {
+			common.SetContextKey(c, constant.ContextKeyChannelId, channel.id)
+			common.SetContextKey(c, constant.ContextKeyChannelName, channel.name)
+			common.SetContextKey(c, constant.ContextKeyChannelType, constant.ChannelTypeAnthropic)
+			c.Set("use_channel", append(c.GetStringSlice("use_channel"), strconv.Itoa(channel.id)))
+		}
+		RememberFinalRequestError(c, "rate limit exceeded")
+		c.Status(http.StatusTooManyRequests)
+	})
+	router.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/v1/messages", nil))
+
+	line, ok := reqResLine(output.String())
+	require.True(t, ok)
+	var record map[string]any
+	require.NoError(t, common.UnmarshalJsonStr(line, &record))
+	assert.Equal(t, "429", record["status"])
+	assert.Equal(t, "rate limit exceeded", record["error"])
+	assert.Equal(t, "claude-fable-5-2", record["model_name"])
+	assert.Equal(t, "15", record["channel_id"], "channel_id is the last channel tried")
+	assert.Equal(t, "claude-org-b", record["channel_name"])
+	assert.EqualValues(t, constant.ChannelTypeAnthropic, record["channel_type"])
+	assert.Equal(t, []any{"11", "15"}, record["use_channel"])
+	assert.Equal(t, "true", record["is_stream"])
 }
 
 func reqResLine(output string) (string, bool) {
