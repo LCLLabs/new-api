@@ -127,3 +127,46 @@ func TestCacheGetRandomSatisfiedChannelUsesTokenAutoGroupsWhenGlobalAutoIsEmpty(
 	assert.Equal(t, "default", selectedGroup)
 	assert.Equal(t, "default", common.GetContextKeyString(ctx, constant.ContextKeyAutoGroup))
 }
+
+func TestCacheGetRandomSatisfiedChannelLimitsConsecutiveAttemptsPerChannel(t *testing.T) {
+	db := setupChannelSelectAutoGroupsTest(t)
+	const modelName = "consecutive-limit-model"
+	createChannelSelectAutoGroupsChannel(t, db, 2301, "vip", modelName)
+	createChannelSelectAutoGroupsChannel(t, db, 2302, "vip", modelName)
+	createChannelSelectAutoGroupsChannel(t, db, 2401, "default", modelName)
+	model.InitChannelCache()
+	gin.SetMode(gin.TestMode)
+
+	tests := []struct {
+		name    string
+		group   string
+		used    []string
+		allowed []int
+	}{
+		{name: "one prior attempt keeps both channels", group: "vip", used: []string{"2301"}, allowed: []int{2301, 2302}},
+		{name: "two attempts in a row exclude that channel", group: "vip", used: []string{"2301", "2301"}, allowed: []int{2302}},
+		{name: "only the latest run counts", group: "vip", used: []string{"2301", "2301", "2302", "2302"}, allowed: []int{2301}},
+		{name: "interleaved attempts keep both channels", group: "vip", used: []string{"2302", "2301"}, allowed: []int{2301, 2302}},
+		{name: "a sole channel keeps serving retries", group: "default", used: []string{"2401", "2401"}, allowed: []int{2401}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Equal weights give each channel half the picks, so 50 draws would
+			// all miss a wrongly kept channel with probability 2^-50.
+			for range 50 {
+				ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
+				ctx.Set("use_channel", tt.used)
+				retry := len(tt.used)
+				channel, _, err := CacheGetRandomSatisfiedChannel(&RetryParam{
+					Ctx:        ctx,
+					TokenGroup: tt.group,
+					ModelName:  modelName,
+					Retry:      &retry,
+				})
+				require.NoError(t, err)
+				require.NotNil(t, channel)
+				assert.Contains(t, tt.allowed, channel.Id)
+			}
+		})
+	}
+}
