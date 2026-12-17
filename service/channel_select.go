@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
+	"strconv"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
@@ -152,7 +154,8 @@ func CacheGetRandomSatisfiedChannel(param *RetryParam) (*model.Channel, string, 
 			priorityRetry := max(groupRetry-affinityRetryOffset, 0)
 			logger.LogDebug(param.Ctx, "Auto selecting group: %s, priorityRetry: %d", autoGroup, priorityRetry)
 
-			candidate, groupErr := model.GetRandomSatisfiedChannel(
+			candidate, groupErr := getRandomChannelWithinConsecutiveLimit(
+				param.Ctx,
 				autoGroup,
 				param.ModelName,
 				priorityRetry,
@@ -202,7 +205,8 @@ func CacheGetRandomSatisfiedChannel(param *RetryParam) (*model.Channel, string, 
 		return nil, param.TokenGroup, lookupErr
 	}
 
-	channel, err := model.GetRandomSatisfiedChannel(
+	channel, err := getRandomChannelWithinConsecutiveLimit(
+		param.Ctx,
 		param.TokenGroup,
 		param.ModelName,
 		max(param.GetRetry()-affinityRetryOffset, 0),
@@ -419,6 +423,30 @@ func pinnedChannelUnavailable(pin dto.ChannelPin, statusCode int, messageID stri
 		return &ChannelSelectError{StatusCode: http.StatusBadRequest, Code: "origin_task_channel_disabled", Message: "origin_task_channel_disabled"}
 	}
 	return &ChannelSelectError{StatusCode: statusCode, MessageID: messageID}
+}
+
+// maxConsecutiveChannelAttempts caps how many attempts in a row one request
+// sends to the same channel while another channel can serve it.
+const maxConsecutiveChannelAttempts = 2
+
+// getRandomChannelWithinConsecutiveLimit selects like
+// model.GetRandomSatisfiedChannel, but skips the channel that served the last
+// maxConsecutiveChannelAttempts attempts of this request. When no other
+// channel qualifies, the plain selection runs so the request keeps retrying.
+func getRandomChannelWithinConsecutiveLimit(c *gin.Context, group string, modelName string, retry int, filters []dto.ChannelFilter) (*model.Channel, error) {
+	used := c.GetStringSlice("use_channel")
+	if len(used) >= maxConsecutiveChannelAttempts {
+		recent := used[len(used)-maxConsecutiveChannelAttempts:]
+		repeated := len(slices.Compact(slices.Clone(recent))) == 1
+		if channelID, err := strconv.Atoi(recent[0]); repeated && err == nil {
+			exclude := dto.ChannelFilter{Kind: dto.FilterExcludeChannels, ExcludedChannelIds: []int{channelID}}
+			channel, err := model.GetRandomSatisfiedChannel(group, modelName, retry, append(slices.Clone(filters), exclude))
+			if err == nil && channel != nil {
+				return channel, nil
+			}
+		}
+	}
+	return model.GetRandomSatisfiedChannel(group, modelName, retry, filters)
 }
 
 // AppendUsedChannel records an attempted channel in the request's channel
