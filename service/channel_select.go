@@ -26,6 +26,12 @@ func GetChannelConstraints(c *gin.Context) *dto.ChannelConstraints {
 		return existing
 	}
 	constraints := &dto.ChannelConstraints{}
+	if c.Request != nil {
+		// Channels may admit only certain clients; registering the filter with
+		// the constraints keeps every selection path (random, affinity, pin,
+		// retry) subject to it.
+		constraints.AddFilter(dto.ChannelFilter{Kind: dto.FilterUserAgent, UserAgent: c.Request.UserAgent()})
+	}
 	common.SetContextKey(c, constant.ContextKeyChannelConstraints, constraints)
 	return constraints
 }

@@ -41,6 +41,7 @@ const (
 	FilterTaskPluginIdentity ChannelFilterKind = "task_plugin_identity"
 	FilterResponsesWebSocket ChannelFilterKind = "responses_websocket"
 	FilterExcludeChannels    ChannelFilterKind = "exclude_channels"
+	FilterUserAgent          ChannelFilterKind = "user_agent"
 )
 
 type ChannelFilter struct {
@@ -54,6 +55,9 @@ type ChannelFilter struct {
 	TaskPluginRelayOnly bool
 	// ExcludedChannelIds lists the channels an exclude_channels filter rejects.
 	ExcludedChannelIds []int
+	// UserAgent is the client User-Agent a user_agent filter checks against
+	// each channel's allowed list.
+	UserAgent string
 }
 
 type ChannelConstraints struct {

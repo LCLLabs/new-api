@@ -1856,6 +1856,29 @@ test('turning on the upstream TLS verification skip saves it in the channel sett
   })
 })
 
+test('the default tab offers the allowed clients and saves the picked one in the channel setting', async () => {
+  const user = userEvent.setup()
+  const put = vi
+    .spyOn(api, 'put')
+    .mockResolvedValue({ data: { success: true } })
+  render(<ConfigurationHarness currentRow={editingChannel} />)
+  await screen.findByDisplayValue('Existing channel')
+
+  const field = screen.getByLabelText('Allowed User-Agents')
+  expect(field).toBeVisible()
+  await user.click(field)
+  await user.click(await screen.findByRole('option', { name: /Claude Code/ }))
+  // The list stays open for further picks; Escape closes only the list.
+  await user.keyboard('{Escape}')
+  await user.click(screen.getByRole('button', { name: 'Update Channel' }))
+
+  await waitFor(() => expect(put).toHaveBeenCalled())
+  const payload = put.mock.calls[0][1] as { setting: string }
+  expect(JSON.parse(payload.setting).allowed_user_agents).toEqual([
+    'claude-cli',
+  ])
+})
+
 test('an invalid edit switches categories and replaces configured styling with the field error', async () => {
   const user = userEvent.setup()
   render(<ConfigurationHarness currentRow={editingChannel} />)

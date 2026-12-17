@@ -7893,6 +7893,10 @@
     "Cache write 12 hours": "Ghi bộ nhớ đệm 12 giờ",
     "The time range cannot exceed one year": "Khoảng thời gian không được vượt quá một năm",
     "Plugin routes": "Tuyến của plugin",
-    "{{on}} of {{total}} on": "Đã bật {{on}}/{{total}}"
+    "{{on}} of {{total}} on": "Đã bật {{on}}/{{total}}",
+    "Allowed User-Agents": "User-Agent được phép",
+    "Only for {{clients}}": "Chỉ dành cho {{clients}}",
+    "Select clients or add a custom User-Agent": "Chọn client hoặc thêm User-Agent tùy chỉnh",
+    "Only requests whose User-Agent contains one of these values (case-insensitive) can use this channel. Leave empty to accept every client.": "Chỉ các yêu cầu có User-Agent chứa một trong các giá trị này (không phân biệt hoa thường) mới được dùng kênh này. Để trống để chấp nhận mọi client."
   }
 }
