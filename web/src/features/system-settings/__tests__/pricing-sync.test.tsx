@@ -36,11 +36,13 @@ import {
   pricingValuesByModel,
 } from '@/features/model-pricing/pricing'
 import { api } from '@/lib/api'
+import { usePricingPreferencesStore } from '@/stores/pricing-preferences-store'
 import {
   DEFAULT_CURRENCY_CONFIG,
   useSystemConfigStore,
 } from '@/stores/system-config-store'
 
+import { ChannelSelectorDialog } from '../models/channel-selector-dialog'
 import { adjustSyncPrice } from '../models/upstream-price-adjustment'
 import { SyncPriceCell } from '../models/upstream-price-cells'
 import { UpstreamRatioSync } from '../models/upstream-ratio-sync'
@@ -112,6 +114,8 @@ function TableFixture(props: { prices: PricingSyncModels }) {
 }
 afterEach(() => {
   cleanup()
+  usePricingPreferencesStore.setState({ showModelsDevPreset: false })
+  localStorage.removeItem('model-pricing-preferences')
   useSystemConfigStore
     .getState()
     .setConfig({ currency: DEFAULT_CURRENCY_CONFIG })
@@ -1251,15 +1255,13 @@ it('disables both batch shortcuts when the configured exchange rate becomes inva
     })
   )
   await act(async () =>
-    useSystemConfigStore
-      .getState()
-      .setConfig({
-        currency: {
-          ...DEFAULT_CURRENCY_CONFIG,
-          quotaDisplayType: 'CNY',
-          usdExchangeRate: 0,
-        },
-      })
+    useSystemConfigStore.getState().setConfig({
+      currency: {
+        ...DEFAULT_CURRENCY_CONFIG,
+        quotaDisplayType: 'CNY',
+        usdExchangeRate: 0,
+      },
+    })
   )
   expect(
     screen.getByRole('button', { name: /Multiply by exchange rate/ })
@@ -1267,4 +1269,68 @@ it('disables both batch shortcuts when the configured exchange rate becomes inva
   expect(
     screen.getByRole('button', { name: /Divide by exchange rate/ })
   ).toBeDisabled()
+})
+
+function renderPriceSources(selectedChannelIds: number[] = []) {
+  const onConfirm = vi.fn()
+  const view = render(
+    <ChannelSelectorDialog
+      open
+      onOpenChange={vi.fn()}
+      channels={[
+        {
+          id: 7,
+          name: 'Upstream',
+          base_url: 'https://example.test',
+          type: 1,
+          status: 1,
+        },
+        {
+          id: -101,
+          name: 'models.dev 价格预设',
+          base_url: 'https://models.dev',
+          type: 0,
+          status: 1,
+        },
+      ]}
+      selectedChannelIds={selectedChannelIds}
+      onSelectedChannelIdsChange={vi.fn()}
+      channelEndpoints={{}}
+      onChannelEndpointsChange={vi.fn()}
+      onConfirm={onConfirm}
+    />
+  )
+  return { ...view, onConfirm }
+}
+
+it('hides the models.dev source until it is enabled and remembers the choice', async () => {
+  const user = userEvent.setup()
+  const first = renderPriceSources()
+  expect(screen.getByText('https://example.test')).toBeVisible()
+  expect(screen.queryByText('https://models.dev')).not.toBeInTheDocument()
+
+  await user.click(
+    screen.getByRole('switch', { name: 'Show models.dev pricing preset' })
+  )
+  expect(screen.getByText('https://models.dev')).toBeVisible()
+  first.unmount()
+
+  // Rehydrate from browser storage, rather than relying on the live store.
+  const stored = localStorage.getItem('model-pricing-preferences') ?? ''
+  usePricingPreferencesStore.setState({ showModelsDevPreset: false })
+  localStorage.setItem('model-pricing-preferences', stored)
+  await usePricingPreferencesStore.persist.rehydrate()
+  renderPriceSources()
+  expect(screen.getByText('https://models.dev')).toBeVisible()
+})
+
+it('does not fetch a selected models.dev source after it is hidden', async () => {
+  usePricingPreferencesStore.setState({ showModelsDevPreset: true })
+  const user = userEvent.setup()
+  const { onConfirm } = renderPriceSources([7, -101])
+  await user.click(
+    screen.getByRole('switch', { name: 'Show models.dev pricing preset' })
+  )
+  await user.click(screen.getByRole('button', { name: 'Confirm Selection' }))
+  expect(onConfirm).toHaveBeenCalledWith([7])
 })

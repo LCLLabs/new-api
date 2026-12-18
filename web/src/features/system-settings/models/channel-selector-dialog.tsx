@@ -18,7 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import type { ColumnDef, RowSelectionState } from '@tanstack/react-table'
 import { Search } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import {
@@ -31,6 +31,7 @@ import { StatusBadge } from '@/components/status-badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import {
   Select,
   SelectContent,
@@ -39,7 +40,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { Switch } from '@/components/ui/switch'
 import { useDebounce } from '@/hooks/use-debounce'
+import { usePricingPreferencesStore } from '@/stores/pricing-preferences-store'
 
 import type { UpstreamChannel } from '../types'
 import {
@@ -81,6 +84,13 @@ export function ChannelSelectorDialog({
   onConfirm,
 }: ChannelSelectorDialogProps) {
   const { t } = useTranslation()
+  const modelsDevSwitchId = useId()
+  const showModelsDevPreset = usePricingPreferencesStore(
+    (state) => state.showModelsDevPreset
+  )
+  const setShowModelsDevPreset = usePricingPreferencesStore(
+    (state) => state.setShowModelsDevPreset
+  )
   const [search, setSearch] = useState('')
   const debouncedSearch = useDebounce(search, 200)
   const [rowSelection, setRowSelection] = useState<RowSelectionState>({})
@@ -278,17 +288,20 @@ export function ChannelSelectorDialog({
   )
 
   const filteredChannels = useMemo(() => {
-    if (!debouncedSearch.trim()) return channels
+    const visibleChannels = showModelsDevPreset
+      ? channels
+      : channels.filter((channel) => channel.id !== MODELS_DEV_PRESET_ID)
+    if (!debouncedSearch.trim()) return visibleChannels
 
     const searchLower = debouncedSearch.toLowerCase()
-    return channels.filter(
+    return visibleChannels.filter(
       (ch) =>
         getUpstreamDisplayName(ch.name, t)
           .toLowerCase()
           .includes(searchLower) ||
         ch.base_url.toLowerCase().includes(searchLower)
     )
-  }, [channels, debouncedSearch, t])
+  }, [channels, debouncedSearch, showModelsDevPreset, t])
 
   const sortedChannels = useMemo(() => {
     return [...filteredChannels].sort((a, b) => {
@@ -338,8 +351,8 @@ export function ChannelSelectorDialog({
       }
     >
       <div className='flex h-full min-h-0 flex-col gap-4 overflow-hidden'>
-        <div className='flex shrink-0 items-center gap-2'>
-          <div className='relative flex-1'>
+        <div className='flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2'>
+          <div className='relative min-w-48 flex-1'>
             <Search className='text-muted-foreground pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2' />
             <Input
               placeholder={t('Search by name or URL...')}
@@ -347,6 +360,16 @@ export function ChannelSelectorDialog({
               onChange={(e) => setSearch(e.target.value)}
               className='ps-9'
             />
+          </div>
+          <div className='flex items-center gap-2'>
+            <Switch
+              id={modelsDevSwitchId}
+              checked={showModelsDevPreset}
+              onCheckedChange={setShowModelsDevPreset}
+            />
+            <Label htmlFor={modelsDevSwitchId}>
+              {t('Show models.dev pricing preset')}
+            </Label>
           </div>
         </div>
 
