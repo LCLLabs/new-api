@@ -458,6 +458,21 @@ export const RESPONSE_TIME_CONFIG = {
 // Field Hints and Placeholders (i18n keys; use t() when displaying)
 // ============================================================================
 
+// Coding agents offered for a channel's allowed User-Agents. Each value is a
+// substring of the User-Agent the client sends; `codex` and `kilo` are short
+// because those clients send several variants (codex_cli_rs, codex-tui,
+// codex_vscode; kilo/, Kilo-Code/).
+export const CLIENT_USER_AGENTS = [
+  { name: 'Claude Code', value: 'claude-cli' },
+  { name: 'Codex', value: 'codex' },
+  { name: 'Gemini CLI', value: 'GeminiCLI' },
+  { name: 'OpenCode', value: 'opencode' },
+  { name: 'Qwen Code', value: 'QwenCode' },
+  { name: 'Cline', value: 'Cline' },
+  { name: 'Roo Code', value: 'RooCode' },
+  { name: 'Kilo Code', value: 'kilo' },
+] as const
+
 export const FIELD_PLACEHOLDERS = {
   NAME: 'e.g., OpenAI GPT-4 Production',
   BASE_URL: 'Leave empty to use default',

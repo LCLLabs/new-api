@@ -210,6 +210,7 @@ import {
   nextTaskPluginBaseUrl,
 } from '../../lib/task-plugin-base-url'
 import type { Channel } from '../../types'
+import { AllowedUserAgentsSelect } from '../allowed-user-agents-select'
 import { ChannelPluginExtensions } from '../channel-plugin-extensions'
 import { ChannelQuickOptions } from '../channel-quick-options'
 import { ChannelTypeLogo } from '../channel-type-badge'
@@ -345,6 +346,7 @@ const SENSITIVE_FORM_FIELDS = [
   'responses_websocket_enabled',
   'system_prompt',
   'system_prompt_override',
+  'allowed_user_agents',
   'allow_service_tier',
   'disable_store',
   'allow_safety_identifier',
@@ -3724,6 +3726,31 @@ export function ChannelMutateDrawer({
                       />
                     )}
                   </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+          </div>
+
+          <div className='border-border/60 rounded-lg border p-4'>
+            <FormField
+              control={form.control}
+              name='allowed_user_agents'
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>{t('Allowed User-Agents')}</FormLabel>
+                  <FormControl>
+                    <AllowedUserAgentsSelect
+                      value={field.value ?? []}
+                      onChange={field.onChange}
+                      disabled={sensitiveLocked}
+                    />
+                  </FormControl>
+                  <FormDescription>
+                    {t(
+                      'Only requests whose User-Agent contains one of these values (case-insensitive) can use this channel. Leave empty to accept every client.'
+                    )}
+                  </FormDescription>
                   <FormMessage />
                 </FormItem>
               )}

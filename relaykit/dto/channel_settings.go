@@ -39,6 +39,25 @@ type ChannelSettings struct {
 	// RequestPlugins lists the request plugin instances the channel binds,
 	// by instance id, in run order.
 	RequestPlugins []string `json:"request_plugins,omitempty"`
+	// AllowedUserAgents restricts the channel to requests whose User-Agent
+	// contains one of these substrings, compared case-insensitively. An empty
+	// list accepts every client.
+	AllowedUserAgents []string `json:"allowed_user_agents,omitempty"`
+}
+
+// AcceptsUserAgent reports whether a request with userAgent may use the channel.
+func (s ChannelSettings) AcceptsUserAgent(userAgent string) bool {
+	if len(s.AllowedUserAgents) == 0 {
+		return true
+	}
+	userAgent = strings.ToLower(userAgent)
+	for _, allowed := range s.AllowedUserAgents {
+		allowed = strings.ToLower(strings.TrimSpace(allowed))
+		if allowed != "" && strings.Contains(userAgent, allowed) {
+			return true
+		}
+	}
+	return false
 }
 
 // BindsTaskPlugin reports whether the channel is bound to the task plugin,

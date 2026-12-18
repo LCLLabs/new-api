@@ -14,6 +14,10 @@ import (
 const reqResLogPrefix = "[REQ-RES] "
 const finalRequestErrorKey = "final_request_error"
 
+// maxLoggedUserAgentBytes bounds the client-controlled User-Agent in a
+// [REQ-RES] line.
+const maxLoggedUserAgentBytes = 256
+
 // RememberFinalRequestError stores the error reason that will be returned to the
 // client for this request. Later calls overwrite earlier ones so only the
 // final failure reason is kept for the merged [REQ-RES] line.
@@ -34,6 +38,10 @@ func appendReqResLog(line string, param gin.LogFormatterParams) string {
 	if strings.HasPrefix(path, "/api/oauth/") || strings.HasPrefix(path, "/oauth/") {
 		path, _, _ = strings.Cut(path, "?")
 	}
+	userAgent := param.Request.UserAgent()
+	if len(userAgent) > maxLoggedUserAgentBytes {
+		userAgent = strings.ToValidUTF8(userAgent[:maxLoggedUserAgentBytes], "") + "..."
+	}
 	end := param.TimeStamp
 	start := requestStartTime(requestID, end.Add(-param.Latency))
 	record := map[string]any{
@@ -43,6 +51,7 @@ func appendReqResLog(line string, param gin.LogFormatterParams) string {
 		"status":     strconv.Itoa(param.StatusCode),
 		"method":     param.Method,
 		"client_ip":  filterLabel(param.ClientIP),
+		"user_agent": filterLabel(userAgent),
 		"request_id": requestID,
 		"path":       path,
 		"latency":    param.Latency.String(),

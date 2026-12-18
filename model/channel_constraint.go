@@ -2,6 +2,7 @@ package model
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/dto"
@@ -14,6 +15,7 @@ var filterEvalOrder = []dto.ChannelFilterKind{
 	dto.FilterTaskPluginIdentity,
 	dto.FilterResponsesWebSocket,
 	dto.FilterExcludeChannels,
+	dto.FilterUserAgent,
 }
 
 // ChannelSatisfiesFilters reports whether ch passes every filter.
@@ -146,6 +148,13 @@ func channelMatchesFilter(ch *Channel, modelName string, filter dto.ChannelFilte
 		}
 	case dto.FilterExcludeChannels:
 		return !slices.Contains(filter.ExcludedChannelIds, ch.Id)
+	case dto.FilterUserAgent:
+		// Every relay request carries this filter, so skip decoding the setting
+		// of the many channels that set no allowed list.
+		if ch.Setting == nil || !strings.Contains(*ch.Setting, `"allowed_user_agents"`) {
+			return true
+		}
+		return ch.GetSetting().AcceptsUserAgent(filter.UserAgent)
 	default:
 		return true
 	}

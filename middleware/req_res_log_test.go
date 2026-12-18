@@ -58,6 +58,7 @@ func TestRelayRequestWritesReqResLog(t *testing.T) {
 
 	request := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
 	request.RemoteAddr = "117.50.190.4:1234"
+	request.Header.Set("User-Agent", "claude-cli/2.0.14 (external, cli)")
 	router.ServeHTTP(httptest.NewRecorder(), request)
 
 	body := output.String()
@@ -71,6 +72,7 @@ func TestRelayRequestWritesReqResLog(t *testing.T) {
 	assert.Equal(t, "200", record["status"])
 	assert.Equal(t, "POST", record["method"])
 	assert.Equal(t, "117.50.190.4", record["client_ip"])
+	assert.Equal(t, "claude-cli/2.0.14 (external, cli)", record["user_agent"])
 	assert.Equal(t, "2", record["user_id"])
 	assert.Equal(t, "3", record["channel_id"])
 	assert.Equal(t, "glm-5.3-flash", record["model_name"])
@@ -272,6 +274,37 @@ func TestRelayReqResLogNamesModelAndChannelsOfFailedRequest(t *testing.T) {
 	assert.EqualValues(t, constant.ChannelTypeAnthropic, record["channel_type"])
 	assert.Equal(t, []any{"11", "15"}, record["use_channel"])
 	assert.Equal(t, "true", record["is_stream"])
+}
+
+func TestRelayReqResLogRecordsUserAgentOfRejectedRequest(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	previousWriter := gin.DefaultWriter
+	t.Cleanup(func() { gin.DefaultWriter = previousWriter })
+
+	for _, tc := range []struct{ name, userAgent, logged string }{
+		{"short value is kept", "curl/8.5.0", "curl/8.5.0"},
+		{"missing value is a dash", "", "-"},
+		{"long value is cut on a character boundary", strings.Repeat("a", 255) + "中文", strings.Repeat("a", 255) + "..."},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var output bytes.Buffer
+			gin.DefaultWriter = &output
+			router := gin.New()
+			SetUpLogger(router)
+			router.POST("/v1/messages", RouteTag("relay"), func(c *gin.Context) {
+				c.Status(http.StatusServiceUnavailable)
+			})
+			request := httptest.NewRequest(http.MethodPost, "/v1/messages", nil)
+			request.Header.Set("User-Agent", tc.userAgent)
+			router.ServeHTTP(httptest.NewRecorder(), request)
+
+			line, ok := reqResLine(output.String())
+			require.True(t, ok)
+			var record map[string]any
+			require.NoError(t, common.UnmarshalJsonStr(line, &record))
+			assert.Equal(t, tc.logged, record["user_agent"])
+		})
+	}
 }
 
 func reqResLine(output string) (string, bool) {

@@ -7893,6 +7893,10 @@
     "Cache write 12 hours": "Запись кэша на 12 часов",
     "The time range cannot exceed one year": "Временной диапазон не может превышать один год",
     "Plugin routes": "Маршруты плагина",
-    "{{on}} of {{total}} on": "Включено {{on}} из {{total}}"
+    "{{on}} of {{total}} on": "Включено {{on}} из {{total}}",
+    "Allowed User-Agents": "Разрешённые User-Agent",
+    "Only for {{clients}}": "Только для {{clients}}",
+    "Select clients or add a custom User-Agent": "Выберите клиентов или добавьте свой User-Agent",
+    "Only requests whose User-Agent contains one of these values (case-insensitive) can use this channel. Leave empty to accept every client.": "Этот канал могут использовать только запросы, User-Agent которых содержит одно из этих значений (без учёта регистра). Оставьте пустым, чтобы принимать любых клиентов."
   }
 }

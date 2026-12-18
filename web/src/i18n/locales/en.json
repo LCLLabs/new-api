@@ -7893,6 +7893,10 @@
     "Cache write 12 hours": "Cache write 12 hours",
     "The time range cannot exceed one year": "The time range cannot exceed one year",
     "Plugin routes": "Plugin routes",
-    "{{on}} of {{total}} on": "{{on}} of {{total}} on"
+    "{{on}} of {{total}} on": "{{on}} of {{total}} on",
+    "Allowed User-Agents": "Allowed User-Agents",
+    "Only for {{clients}}": "Only for {{clients}}",
+    "Select clients or add a custom User-Agent": "Select clients or add a custom User-Agent",
+    "Only requests whose User-Agent contains one of these values (case-insensitive) can use this channel. Leave empty to accept every client.": "Only requests whose User-Agent contains one of these values (case-insensitive) can use this channel. Leave empty to accept every client."
   }
 }

@@ -2,6 +2,7 @@ package service
 
 import (
 	"fmt"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -165,6 +166,53 @@ func TestCacheGetRandomSatisfiedChannelLimitsConsecutiveAttemptsPerChannel(t *te
 				})
 				require.NoError(t, err)
 				require.NotNil(t, channel)
+				assert.Contains(t, tt.allowed, channel.Id)
+			}
+		})
+	}
+}
+
+func TestSelectChannelForRequestHonorsChannelAllowedUserAgents(t *testing.T) {
+	db := setupChannelSelectAutoGroupsTest(t)
+	const modelName = "user-agent-filter-model"
+	createChannelSelectAutoGroupsChannel(t, db, 2501, "vip", modelName)
+	createChannelSelectAutoGroupsChannel(t, db, 2502, "vip", modelName)
+	createChannelSelectAutoGroupsChannel(t, db, 2601, "default", modelName)
+	claudeOnly := `{"allowed_user_agents":["claude-cli"]}`
+	require.NoError(t, db.Model(&model.Channel{}).Where("id IN ?", []int{2501, 2601}).Update("setting", claudeOnly).Error)
+	model.InitChannelCache()
+	gin.SetMode(gin.TestMode)
+
+	tests := []struct {
+		name      string
+		group     string
+		userAgent string
+		allowed   []int
+	}{
+		{name: "other clients skip the restricted channel", group: "vip", userAgent: "curl/8.5.0", allowed: []int{2502}},
+		{name: "a listed client uses the restricted channel", group: "default", userAgent: "claude-cli/2.0.14 (external, cli)", allowed: []int{2601}},
+		{name: "matching ignores case", group: "default", userAgent: "Claude-CLI/2.0.14", allowed: []int{2601}},
+		{name: "an unlisted client finds no channel", group: "default", userAgent: "curl/8.5.0"},
+		{name: "a request without User-Agent finds no channel", group: "default", userAgent: ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Equal weights give each vip channel half the picks, so 50 draws
+			// would all miss a wrongly admitted channel with probability 2^-50.
+			for range 50 {
+				ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
+				ctx.Request = httptest.NewRequest("POST", "/v1/chat/completions", nil)
+				ctx.Request.Header.Set("User-Agent", tt.userAgent)
+				channel, _, selectErr := SelectChannelForRequest(ctx, modelName, &RetryParam{
+					Ctx: ctx, TokenGroup: tt.group, ModelName: modelName, Retry: common.GetPointer(0),
+				})
+				if len(tt.allowed) == 0 {
+					require.NotNil(t, selectErr)
+					assert.Equal(t, http.StatusServiceUnavailable, selectErr.StatusCode)
+					assert.True(t, selectErr.NoAvailableChannel)
+					return
+				}
+				require.Nil(t, selectErr)
 				assert.Contains(t, tt.allowed, channel.Id)
 			}
 		})

@@ -7893,6 +7893,10 @@
     "Cache write 12 hours": "キャッシュ書き込み 12 時間",
     "The time range cannot exceed one year": "期間は1年を超えることはできません",
     "Plugin routes": "プラグインルート",
-    "{{on}} of {{total}} on": "{{total}} 件中 {{on}} 件オン"
+    "{{on}} of {{total}} on": "{{total}} 件中 {{on}} 件オン",
+    "Allowed User-Agents": "許可する User-Agent",
+    "Only for {{clients}}": "{{clients}} 専用",
+    "Select clients or add a custom User-Agent": "クライアントを選択、またはカスタム User-Agent を追加",
+    "Only requests whose User-Agent contains one of these values (case-insensitive) can use this channel. Leave empty to accept every client.": "User-Agent にこれらの値のいずれかを含む（大文字と小文字を区別しない）リクエストのみがこのチャネルを使用できます。空欄の場合はすべてのクライアントを受け付けます。"
   }
 }

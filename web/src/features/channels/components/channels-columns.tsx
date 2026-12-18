@@ -66,6 +66,7 @@ import {
   CHANNEL_TYPE_TASK_PLUGIN,
   CHANNEL_TYPE_VLLM,
   CHANNEL_TYPE_SGLANG,
+  CLIENT_USER_AGENTS,
 } from '../constants'
 import {
   useChannelBalanceQueryable,
@@ -780,6 +781,15 @@ export function useChannelsColumns(
           const settings = parseChannelSettings(channel.setting)
           const isPassThrough = settings.pass_through_body_enabled === true
           const hasParamOverride = Boolean(channel.param_override?.trim())
+          const allowedClients = (settings.allowed_user_agents ?? [])
+            .map(
+              (userAgent) =>
+                CLIENT_USER_AGENTS.find(
+                  (client) =>
+                    client.value.toLowerCase() === userAgent.toLowerCase()
+                )?.name ?? userAgent
+            )
+            .join(', ')
 
           return (
             <div className='flex max-w-full min-w-0 items-center gap-2'>
@@ -822,6 +832,15 @@ export function useChannelsColumns(
                   )}
                   <UpstreamUpdateTags channel={channel} />
                 </div>
+                {allowedClients && (
+                  <TruncatedText
+                    text={t('Only for {{clients}}', {
+                      clients: allowedClients,
+                    })}
+                    className='text-muted-foreground text-xs'
+                    maxWidth='max-w-full'
+                  />
+                )}
                 {channel.remark && (
                   <TooltipProvider delay={200}>
                     <Tooltip>

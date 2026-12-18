@@ -7893,6 +7893,10 @@
     "Cache write 12 hours": "缓存写入 12 小时",
     "The time range cannot exceed one year": "时间跨度不能超过一年",
     "Plugin routes": "插件路由",
-    "{{on}} of {{total}} on": "已开启 {{on}}/{{total}}"
+    "{{on}} of {{total}} on": "已开启 {{on}}/{{total}}",
+    "Allowed User-Agents": "允许的 User-Agent",
+    "Only for {{clients}}": "仅限 {{clients}}",
+    "Select clients or add a custom User-Agent": "选择客户端，或添加自定义 User-Agent",
+    "Only requests whose User-Agent contains one of these values (case-insensitive) can use this channel. Leave empty to accept every client.": "仅 User-Agent 包含其中任一值（不区分大小写）的请求可以使用此渠道。留空则接受所有客户端。"
   }
 }

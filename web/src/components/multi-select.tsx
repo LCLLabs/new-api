@@ -150,6 +150,15 @@ export function MultiSelect(props: MultiSelectProps) {
     return map
   }, [props.options])
 
+  // Search both the value and its display label.
+  const itemToSearchText = React.useCallback(
+    (value: string) => {
+      const label = labelMap.get(value)
+      return label && label !== value ? `${label} ${value}` : value
+    },
+    [labelMap]
+  )
+
   const hintMap = React.useMemo(() => {
     const map = new Map<string, string>()
     for (const option of props.options) {
@@ -295,6 +304,7 @@ export function MultiSelect(props: MultiSelectProps) {
     <Combobox
       multiple
       items={items}
+      itemToStringLabel={itemToSearchText}
       value={props.selected}
       onValueChange={handleValueChange}
       inputValue={inputValue}

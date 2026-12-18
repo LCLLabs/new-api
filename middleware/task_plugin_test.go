@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"net/textproto"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"testing/iotest"
@@ -2079,7 +2080,10 @@ func TestPrepareTaskPluginEndpointFiltersEachSharedCandidate(t *testing.T) {
 				assert.Equal(t, tc.wantKeys[0], pinned.Plugin.Meta.Key)
 				assert.Equal(t, tc.wantKeys[0], c.GetString("task_plugin_key"))
 				assert.Same(t, pinned.Plugin, c.MustGet(jsplugin.ContextKeyPinnedPlugin).(jsplugin.PinnedPlugin).Plugin)
-				assert.Equal(t, tc.wantKeys, service.GetChannelConstraints(c).Filters[0].TaskPluginKeys)
+				filters := service.GetChannelConstraints(c).Filters
+				identity := slices.IndexFunc(filters, func(f dto.ChannelFilter) bool { return f.Kind == dto.FilterTaskPluginIdentity })
+				require.GreaterOrEqual(t, identity, 0)
+				assert.Equal(t, tc.wantKeys, filters[identity].TaskPluginKeys)
 				c.Status(http.StatusNoContent)
 			})
 			request := httptest.NewRequest(http.MethodPost, "/v1/responses", strings.NewReader(`{"model":"decode-shared-model","resolution":"1080p"}`))

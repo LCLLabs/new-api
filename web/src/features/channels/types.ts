@@ -124,6 +124,8 @@ export interface ChannelSettings {
   http_protocol?: 'auto' | 'http1' | string
   http2_connection_shards?: number
   tls_insecure_skip_verify?: boolean
+  /** User-Agent substrings the channel accepts; empty accepts every client. */
+  allowed_user_agents?: string[]
 }
 
 export interface ChannelOtherSettings {

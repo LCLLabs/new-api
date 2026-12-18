@@ -275,6 +275,7 @@ export const channelFormSchema = z
     responses_websocket_enabled: z.boolean().optional(),
     system_prompt: z.string().optional(),
     system_prompt_override: z.boolean().optional(),
+    allowed_user_agents: z.array(z.string()).optional(),
     // Type-specific settings (stored in settings JSON)
     is_enterprise_account: z.boolean().optional(), // OpenRouter specific
     vertex_key_type: z.enum(['json', 'api_key']).optional(), // Vertex AI specific
@@ -481,6 +482,7 @@ export const CHANNEL_FORM_DEFAULT_VALUES: ChannelFormValues = {
   responses_websocket_enabled: false,
   system_prompt: '',
   system_prompt_override: false,
+  allowed_user_agents: [],
   // Type-specific settings
   is_enterprise_account: false,
   vertex_key_type: 'json',
@@ -533,6 +535,7 @@ export function transformChannelToFormDefaults(
     responses_websocket_enabled: false,
     system_prompt: '',
     system_prompt_override: false,
+    allowed_user_agents: [] as string[],
   }
 
   if (channel.setting) {
@@ -561,6 +564,11 @@ export function transformChannelToFormDefaults(
           parsed.responses_websocket_enabled === true,
         system_prompt: parsed.system_prompt || '',
         system_prompt_override: parsed.system_prompt_override || false,
+        allowed_user_agents: Array.isArray(parsed.allowed_user_agents)
+          ? parsed.allowed_user_agents.filter(
+              (agent: unknown): agent is string => typeof agent === 'string'
+            )
+          : [],
       }
     } catch (error) {
       // eslint-disable-next-line no-console
@@ -739,6 +747,12 @@ export function buildSettingJSON(formData: ChannelFormValues): string {
   }
   if (formData.tls_insecure_skip_verify === true) {
     settingObj.tls_insecure_skip_verify = true
+  }
+  const allowedUserAgents = (formData.allowed_user_agents ?? [])
+    .map((agent) => agent.trim())
+    .filter(Boolean)
+  if (allowedUserAgents.length > 0) {
+    settingObj.allowed_user_agents = allowedUserAgents
   }
 
   return JSON.stringify(settingObj)
