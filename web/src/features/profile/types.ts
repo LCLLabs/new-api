@@ -90,14 +90,18 @@ export interface UserProfile {
 /**
  * Notification type
  */
-export type NotifyType = 'email' | 'webhook' | 'bark' | 'gotify'
+export type NotifyType = 'email' | 'webhook' | 'bark' | 'gotify' | 'wecom'
 
 /**
  * Parsed user settings
  */
 export interface UserSettings {
-  /** Notification type */
+  /** The only method in settings saved before several could be selected */
   notify_type?: NotifyType
+  /** Every selected notification method */
+  notify_types?: NotifyType[]
+  /** WeCom group robot webhook URL */
+  wecom_webhook_url?: string
   /** Quota warning threshold in quota units; 0 or absent uses the site default */
   quota_warning_threshold?: number
   /** Receive low balance reminders; absent means on */
@@ -154,7 +158,8 @@ export interface EmailBindingFlow extends AccountSecurityResult {
  * User settings update request
  */
 export interface UpdateUserSettingsRequest {
-  notify_type?: string
+  notify_types?: NotifyType[]
+  wecom_webhook_url?: string
   quota_warning_threshold?: number
   quota_warning_enabled?: boolean
   webhook_url?: string

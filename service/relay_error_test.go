@@ -101,13 +101,22 @@ func TestProcessChannelErrorMasksDisableReasonAndNotification(t *testing.T) {
 	require.NoError(t, err)
 	root := &model.User{Username: "notification-test-root", Role: common.RoleRootUser, Status: common.UserStatusEnabled, Setting: string(settings)}
 	require.NoError(t, database.Create(root).Error)
-	notifyKey := fmt.Sprintf("%d:%s:%s", root.Id, formatNotifyType(channel.Id, common.ChannelStatusAutoDisabled), time.Now().Format("2006010215"))
+	notifyKey := fmt.Sprintf("0:%s", formatNotifyType(channel.Id, common.ChannelStatusAutoDisabled))
 	notifyLimitStore.Delete(notifyKey)
 	t.Cleanup(func() { notifyLimitStore.Delete(notifyKey) })
+	channelNotices.Lock()
+	channelNotices.pending = nil
+	channelNotices.Unlock()
 	c, _ := gin.CreateTestContext(httptest.NewRecorder())
 	common.SetContextKey(c, constant.ContextKeyChannelBaseUrl, "https://private.example.com")
 	apiErr := types.NewErrorWithStatusCode(errors.New("upstream https://private.example.com/path?token=review-token api_key:review-secret"), types.ErrorCodeChannelNoAvailableKey, http.StatusUnauthorized)
 	ProcessChannelError(c, types.ChannelError{ChannelId: channel.Id, ChannelName: channel.Name, AutoBan: true}, apiErr, nil)
+	require.Eventually(t, func() bool {
+		channelNotices.Lock()
+		defer channelNotices.Unlock()
+		return len(channelNotices.pending) == 1
+	}, 5*time.Second, 5*time.Millisecond, "the disabled channel was not queued for a notice")
+	FlushChannelNotices()
 	var notification WebhookPayload
 	select {
 	case payload := <-notifications:

@@ -97,9 +97,135 @@ func TestQuotaReminderFiresOncePerDrop(t *testing.T) {
 	}
 }
 
+// A notice goes through every selected method in the form that method takes,
+// counts once toward the limit, and still reaches the others when one fails.
+// WeCom answers HTTP 200 even when it rejects a message, so errcode decides.
+func TestNotifyUserSendsThroughEverySelectedMethod(t *testing.T) {
+	previousRedis, previousLimit, previousDuration := common.RedisEnabled, constant.NotifyLimitCount, constant.NotificationLimitDurationMinute
+	previousClient, previousWorker := httpClient, system_setting.WorkerUrl
+	fetch := system_setting.GetFetchSetting()
+	previousFetch := *fetch
+	t.Cleanup(func() {
+		common.RedisEnabled, constant.NotifyLimitCount, constant.NotificationLimitDurationMinute = previousRedis, previousLimit, previousDuration
+		httpClient, system_setting.WorkerUrl = previousClient, previousWorker
+		*fetch = previousFetch
+	})
+	common.RedisEnabled, constant.NotifyLimitCount, constant.NotificationLimitDurationMinute = false, 1, 10
+
+	const quotaText = "Your quota is running low. Your remaining quota is $1. Please top up soon."
+	for i, tc := range []struct {
+		name          string
+		types         []string
+		legacyType    string
+		webhookStatus int
+		weComReply    string
+		content       string // replaces the low-balance notice when set
+		wantWebhook   int
+		wantWeCom     []string
+		wantErr       string
+	}{
+		{
+			name: "both methods", types: []string{dto.NotifyTypeWebhook, dto.NotifyTypeWeCom},
+			webhookStatus: http.StatusOK, weComReply: `{"errcode":0,"errmsg":"ok"}`,
+			wantWebhook: 1, wantWeCom: []string{quotaText},
+		},
+		{
+			name: "a failed method does not stop the next", types: []string{dto.NotifyTypeWebhook, dto.NotifyTypeWeCom},
+			webhookStatus: http.StatusInternalServerError, weComReply: `{"errcode":0,"errmsg":"ok"}`,
+			wantWebhook: 1, wantWeCom: []string{quotaText}, wantErr: "webhook: webhook request failed with status code: 500",
+		},
+		{
+			name: "wecom rejects the message", types: []string{dto.NotifyTypeWeCom},
+			weComReply: `{"errcode":93000,"errmsg":"invalid webhook url"}`,
+			wantWeCom:  []string{quotaText}, wantErr: "errcode=93000",
+		},
+		{
+			name: "settings saved with a single method", legacyType: dto.NotifyTypeWebhook,
+			webhookStatus: http.StatusOK, wantWebhook: 1,
+		},
+		{
+			name: "a long wecom line continues in the next message on a character boundary", types: []string{dto.NotifyTypeWeCom},
+			weComReply: `{"errcode":0}`, content: strings.Repeat("渠", 1000),
+			// "Notice\n" takes 7 of the 2048 bytes, which leaves room for 680 characters.
+			wantWeCom: []string{"Notice\n" + strings.Repeat("渠", 680), strings.Repeat("渠", 320)},
+		},
+		{
+			name: "a long wecom notice breaks between lines", types: []string{dto.NotifyTypeWeCom},
+			weComReply: `{"errcode":0}`, content: strings.Repeat("a", 1500) + "\n" + strings.Repeat("b", 1500),
+			wantWeCom: []string{"Notice\n" + strings.Repeat("a", 1500), strings.Repeat("b", 1500)},
+		},
+		{
+			name: "a wecom notice past the message cap is cut", types: []string{dto.NotifyTypeWeCom},
+			weComReply: `{"errcode":0}`, content: "Notice" + strings.Repeat("a", 20000),
+			wantWeCom: []string{
+				"Notice" + strings.Repeat("a", 2042), strings.Repeat("a", 2048), strings.Repeat("a", 2048),
+				strings.Repeat("a", 2048), strings.Repeat("a", 2045) + "...",
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			webhookCalls := 0
+			var weComTexts []string
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/webhook" {
+					webhookCalls++
+					w.WriteHeader(tc.webhookStatus)
+					return
+				}
+				var message struct {
+					MsgType string `json:"msgtype"`
+					Text    struct {
+						Content string `json:"content"`
+					} `json:"text"`
+				}
+				if assert.NoError(t, common.DecodeJson(r.Body, &message)) {
+					assert.Equal(t, "text", message.MsgType)
+					weComTexts = append(weComTexts, message.Text.Content)
+				}
+				_, _ = w.Write([]byte(tc.weComReply))
+			}))
+			defer server.Close()
+			httpClient, system_setting.WorkerUrl = server.Client(), ""
+			fetch.EnableSSRFProtection = false
+
+			setting := dto.UserSetting{
+				NotifyType: tc.legacyType, NotifyTypes: tc.types,
+				WebhookUrl: server.URL + "/webhook", WeComWebhookUrl: server.URL + "/wecom?key=robot-key",
+			}
+			userId := 910000 + i
+			notifyLimitStore.Delete(fmt.Sprintf("%d:%s", userId, dto.NotifyTypeQuotaExceed))
+			err := NotifyUser(userId, "", setting, dto.NotifyTypeQuotaExceed, func(method string) dto.Notify {
+				if tc.content != "" {
+					return dto.NewNotify(dto.NotifyTypeQuotaExceed, "Notice", tc.content, nil)
+				}
+				content, values := quotaNotifyContent("en", method, "Your quota is running low", "$1")
+				return dto.NewNotify(dto.NotifyTypeQuotaExceed, "Your quota is running low", content, values)
+			})
+
+			if tc.wantErr == "" {
+				assert.NoError(t, err)
+			} else {
+				assert.ErrorContains(t, err, tc.wantErr)
+			}
+			assert.Equal(t, tc.wantWebhook, webhookCalls)
+			assert.Equal(t, tc.wantWeCom, weComTexts)
+		})
+	}
+}
+
+// Mail is HTML: plain-text notices keep their lines, and markup quoted from an
+// upstream error stays text. The low-balance notice keeps its own link.
+func TestNotifyEmailEscapesPlainTextNotices(t *testing.T) {
+	plain := dto.NewNotify(dto.NotifyTypeChannelStatus, "Notice", "1. Reason: <html><!-- 502\n2. Reason: invalid key", nil)
+	assert.Equal(t, "1. Reason: &lt;html&gt;&lt;!-- 502<br/>2. Reason: invalid key", notifyEmailHTML(plain))
+	quota := dto.NewNotify(dto.NotifyTypeQuotaExceed, "Notice", "Low<br/><a href='https://example.com'>Top up</a>", nil)
+	assert.Equal(t, "Low<br/><a href='https://example.com'>Top up</a>", notifyEmailHTML(quota))
+}
+
 // Channel notices go to every enabled administrator whose channel switch is
 // on, in that administrator's saved language. Until an administrator chooses,
 // root receives them and other administrators do not; other users never do.
+// Status changes that wait together share one notice, each with its own reason.
 func TestChannelNoticesFollowEachAdministratorsSwitch(t *testing.T) {
 	previousDB := model.DB
 	previousCache, previousRedis := common.MemoryCacheEnabled, common.RedisEnabled
@@ -124,6 +250,9 @@ func TestChannelNoticesFollowEachAdministratorsSwitch(t *testing.T) {
 	model.DB = database
 	common.MemoryCacheEnabled, common.RedisEnabled = false, false
 	constant.NotifyLimitCount = 100
+	channelNotices.Lock()
+	channelNotices.pending = nil
+	channelNotices.Unlock()
 
 	var mutex sync.Mutex
 	received := map[string][]string{}
@@ -132,7 +261,11 @@ func TestChannelNoticesFollowEachAdministratorsSwitch(t *testing.T) {
 		if err := common.DecodeJson(r.Body, &payload); err == nil {
 			mutex.Lock()
 			recipient := strings.TrimPrefix(r.URL.Path, "/")
-			received[recipient] = append(received[recipient], payload.Type+" "+payload.Title)
+			notice := payload.Type + " " + payload.Title
+			if payload.Type == dto.NotifyTypeChannelStatus {
+				notice += "\n" + payload.Content
+			}
+			received[recipient] = append(received[recipient], notice)
 			mutex.Unlock()
 		}
 		w.WriteHeader(http.StatusNoContent)
@@ -168,23 +301,31 @@ func TestChannelNoticesFollowEachAdministratorsSwitch(t *testing.T) {
 	channel := &model.Channel{Name: "notice-review", Key: "fixture-key", Type: 1, Status: common.ChannelStatusEnabled, Group: "default", Models: "test-model"}
 	require.NoError(t, channel.Insert())
 
+	other := &model.Channel{Name: "other", Key: "other-key", Type: 1, Status: common.ChannelStatusEnabled, Group: "default", Models: "test-model"}
+	require.NoError(t, other.Insert())
+
 	DisableChannel(types.ChannelError{ChannelId: channel.Id, ChannelName: channel.Name, AutoBan: true}, "upstream failed")
+	assert.Empty(t, received, "a status change waits for others")
+	FlushChannelNotices()
 	EnableChannel(channel.Id, "", channel.Name)
+	DisableChannel(types.ChannelError{ChannelId: other.Id, ChannelName: other.Name, AutoBan: true}, "invalid\n key "+strings.Repeat("x", 300))
+	FlushChannelNotices()
+	FlushChannelNotices()
 	NotifyChannelWatchers(dto.NotifyTypeChannelTest, func(lang string) (string, string) {
 		return i18n.Translate(lang, i18n.MsgChannelTestCompletedSubject), i18n.Translate(lang, i18n.MsgChannelTestCompletedContent)
 	})
 
 	disabledType := formatNotifyType(channel.Id, common.ChannelStatusAutoDisabled)
-	enabledType := formatNotifyType(channel.Id, common.ChannelStatusEnabled)
+	longReason := "invalid key " + strings.Repeat("x", 188) + "..."
 	assert.Equal(t, map[string][]string{
 		"root-never-chose": {
 			fmt.Sprintf(`%s Channel "notice-review" (#%d) has been disabled`, disabledType, channel.Id),
-			fmt.Sprintf(`%s Channel "notice-review" (#%d) has been enabled`, enabledType, channel.Id),
+			fmt.Sprintf("channel_status Channel status changes (2)\n1. Channel \"notice-review\" (#%d) has been enabled\n2. Channel \"other\" (#%d) has been disabled. Reason: %s", channel.Id, other.Id, longReason),
 			"channel_test Channel test completed",
 		},
 		"admin-turned-on": {
 			fmt.Sprintf("%s 通道「notice-review」（#%d）已被禁用", disabledType, channel.Id),
-			fmt.Sprintf("%s 通道「notice-review」（#%d）已被启用", enabledType, channel.Id),
+			fmt.Sprintf("channel_status 通道状态变更（2 条）\n1. 通道「notice-review」（#%d）已被启用\n2. 通道「other」（#%d）已被禁用，原因：%s", channel.Id, other.Id, longReason),
 			"channel_test 通道测试完成",
 		},
 	}, received)

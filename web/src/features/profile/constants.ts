@@ -28,4 +28,5 @@ export const NOTIFICATION_METHODS = [
   { value: 'webhook' as const, label: 'Webhook' },
   { value: 'bark' as const, label: 'Bark' },
   { value: 'gotify' as const, label: 'Gotify' },
+  { value: 'wecom' as const, label: 'WeCom' },
 ] as const

@@ -26,7 +26,7 @@ type DefaultedSwitch = 'quota_warning_enabled' | 'channel_notify_enabled'
 type NormalizedUserSettings = Required<
   Omit<UpdateUserSettingsRequest, DefaultedSwitch>
 > &
-  Pick<UpdateUserSettingsRequest, DefaultedSwitch> & { notify_type: NotifyType }
+  Pick<UpdateUserSettingsRequest, DefaultedSwitch>
 
 /**
  * Settings sent back on every save. A switch the user never chose stays
@@ -37,11 +37,13 @@ export function normalizeUserSettings(
   setting?: string
 ): NormalizedUserSettings {
   const parsed = parseUserSettings(setting)
-  const notifyType =
-    NOTIFICATION_METHODS.find((method) => method.value === parsed.notify_type)
-      ?.value ?? 'email'
+  const stored = parsed.notify_types ?? [parsed.notify_type]
+  const notifyTypes: NotifyType[] = NOTIFICATION_METHODS.map(
+    (method) => method.value
+  ).filter((value) => stored.includes(value))
   return {
-    notify_type: notifyType,
+    notify_types: notifyTypes.length > 0 ? notifyTypes : ['email'],
+    wecom_webhook_url: parsed.wecom_webhook_url ?? '',
     quota_warning_threshold: parsed.quota_warning_threshold ?? 0,
     quota_warning_enabled: parsed.quota_warning_enabled,
     notification_email: parsed.notification_email ?? '',

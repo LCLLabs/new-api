@@ -110,6 +110,7 @@ const (
 	MsgChannelNotifyDisabledContent  = "channel.notify_disabled_content"
 	MsgChannelNotifyEnabledSubject   = "channel.notify_enabled_subject"
 	MsgChannelNotifyEnabledContent   = "channel.notify_enabled_content"
+	MsgChannelNotifyBatchSubject     = "channel.notify_batch_subject"
 	MsgChannelNotifyScheduledSubject = "channel.notify_scheduled_subject"
 	MsgChannelTestCompletedSubject   = "channel.test_completed_subject"
 	MsgChannelTestCompletedContent   = "channel.test_completed_content"

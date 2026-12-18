@@ -42,7 +42,8 @@ const profile: UserProfile = {
   created_time: 0,
 }
 const settings = {
-  notify_type: 'webhook',
+  notify_types: ['webhook'],
+  wecom_webhook_url: '',
   quota_warning_threshold: 1200,
   notification_email: '',
   webhook_url: 'https://example.com/notify',
@@ -92,7 +93,8 @@ describe('user settings saves across profile and security', () => {
     await updateUserSettings({ record_ip_log: true })
     expect(put.mock.calls[0][0]).toBe('/api/user/setting')
     expect(sentBody(put)).toEqual({
-      notify_type: 'email',
+      notify_types: ['email'],
+      wecom_webhook_url: '',
       quota_warning_threshold: 0,
       notification_email: '',
       webhook_url: '',
@@ -282,6 +284,36 @@ describe('notifications a user receives', () => {
       screen.getByRole('switch', { name: 'Channel notifications' })
     ).toBeInTheDocument()
     expect(screen.getByText('Notification Method')).toBeInTheDocument()
+  })
+
+  it('adding WeCom to a saved single method saves both with their addresses', async () => {
+    const setting = { notify_type: 'email', notification_email: 'a@b.com' }
+    const put = mockSave(ROLE.USER, setting)
+    const onUpdate = renderNotificationTab(ROLE.USER, setting)
+    fireEvent.click(screen.getByRole('button', { name: 'WeCom' }))
+    expect(
+      screen.getByRole('textbox', { name: 'Notification Email' })
+    ).toHaveValue('a@b.com')
+    fireEvent.change(
+      screen.getByRole('textbox', { name: 'WeCom Webhook URL' }),
+      { target: { value: 'https://example.com/robot' } }
+    )
+    await save(onUpdate)
+    expect(sentBody(put)).toMatchObject({
+      notify_types: ['email', 'wecom'],
+      notification_email: 'a@b.com',
+      wecom_webhook_url: 'https://example.com/robot',
+    })
+  })
+
+  it('a method can be turned off only while another stays selected', () => {
+    renderNotificationTab(ROLE.USER, { notify_types: ['email', 'wecom'] })
+    const email = screen.getByRole('button', { name: 'Email' })
+    const wecom = screen.getByRole('button', { name: 'WeCom' })
+    fireEvent.click(email)
+    expect(email).toHaveAttribute('aria-pressed', 'false')
+    fireEvent.click(wecom)
+    expect(wecom).toHaveAttribute('aria-pressed', 'true')
   })
 
   it('an empty threshold shows the site default and saves as the site default', async () => {

@@ -370,17 +370,10 @@ func runScheduledPlugin(ctx context.Context, channel *model.Channel, plugin *jsp
 		_, balanceErr = UpdatePluginKeyBalances(stored, map[int]model.ChannelBalanceDetail{keyIndex: {BalanceResult: *result.Balance}})
 	}
 	if statusChanged {
-		params := map[string]any{"Name": stored.Name, "Id": stored.Id, "Reason": statusReason}
-		subject, content := i18n.MsgChannelNotifyEnabledSubject, i18n.MsgChannelNotifyEnabledContent
-		if status == common.ChannelStatusAutoDisabled {
-			subject, content = i18n.MsgChannelNotifyDisabledSubject, i18n.MsgChannelNotifyDisabledContent
-			if stored.Status == common.ChannelStatusAutoDisabled {
-				CloseActiveWebSocketsForChannel(stored.Id, ChannelDisabledCloseReason)
-			}
+		if status == common.ChannelStatusAutoDisabled && stored.Status == common.ChannelStatusAutoDisabled {
+			CloseActiveWebSocketsForChannel(stored.Id, ChannelDisabledCloseReason)
 		}
-		NotifyChannelWatchers(formatNotifyType(stored.Id, status), func(lang string) (string, string) {
-			return i18n.Translate(lang, subject, params), i18n.Translate(lang, content, params)
-		})
+		queueChannelStatusNotice(channelStatusChange{stored.Id, stored.Name, status, statusReason})
 	}
 	if len(result.Notify) > 0 {
 		NotifyChannelWatchers(formatNotifyType(stored.Id, 0), func(lang string) (string, string) {

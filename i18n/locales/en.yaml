@@ -100,4 +100,5 @@ channel.upstream_update_removed_models: "Removed model examples (showing {{.Show
 channel.upstream_update_failed_channels: "Failed channel IDs (showing {{.Shown}}/{{.Total}}): {{.Ids}}"
 channel.upstream_update_more_omitted: " ({{.Count}} more omitted)"
 
+channel.notify_batch_subject: "Channel status changes ({{.Count}})"
 channel.notify_scheduled_subject: "Channel \"{{.Name}}\" (#{{.Id}}) plugin notification"
