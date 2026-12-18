@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -1319,20 +1320,22 @@ func TopUp(c *gin.Context) {
 }
 
 type UpdateUserSettingRequest struct {
-	QuotaWarningType                 string  `json:"notify_type"`
-	QuotaWarningThreshold            float64 `json:"quota_warning_threshold"`
-	QuotaWarningEnabled              *bool   `json:"quota_warning_enabled,omitempty"`
-	WebhookUrl                       string  `json:"webhook_url,omitempty"`
-	WebhookSecret                    string  `json:"webhook_secret,omitempty"`
-	NotificationEmail                string  `json:"notification_email,omitempty"`
-	BarkUrl                          string  `json:"bark_url,omitempty"`
-	GotifyUrl                        string  `json:"gotify_url,omitempty"`
-	GotifyToken                      string  `json:"gotify_token,omitempty"`
-	GotifyPriority                   int     `json:"gotify_priority,omitempty"`
-	UpstreamModelUpdateNotifyEnabled *bool   `json:"upstream_model_update_notify_enabled,omitempty"`
-	ChannelNotifyEnabled             *bool   `json:"channel_notify_enabled,omitempty"`
-	AcceptUnsetModelRatioModel       bool    `json:"accept_unset_model_ratio_model"`
-	RecordIpLog                      bool    `json:"record_ip_log"`
+	QuotaWarningType                 string   `json:"notify_type"` // 旧客户端的单选字段，仅在未携带 notify_types 时使用
+	NotifyTypes                      []string `json:"notify_types"`
+	WeComWebhookUrl                  string   `json:"wecom_webhook_url,omitempty"`
+	QuotaWarningThreshold            float64  `json:"quota_warning_threshold"`
+	QuotaWarningEnabled              *bool    `json:"quota_warning_enabled,omitempty"`
+	WebhookUrl                       string   `json:"webhook_url,omitempty"`
+	WebhookSecret                    string   `json:"webhook_secret,omitempty"`
+	NotificationEmail                string   `json:"notification_email,omitempty"`
+	BarkUrl                          string   `json:"bark_url,omitempty"`
+	GotifyUrl                        string   `json:"gotify_url,omitempty"`
+	GotifyToken                      string   `json:"gotify_token,omitempty"`
+	GotifyPriority                   int      `json:"gotify_priority,omitempty"`
+	UpstreamModelUpdateNotifyEnabled *bool    `json:"upstream_model_update_notify_enabled,omitempty"`
+	ChannelNotifyEnabled             *bool    `json:"channel_notify_enabled,omitempty"`
+	AcceptUnsetModelRatioModel       bool     `json:"accept_unset_model_ratio_model"`
+	RecordIpLog                      bool     `json:"record_ip_log"`
 }
 
 func UpdateUserSetting(c *gin.Context) {
@@ -1342,10 +1345,25 @@ func UpdateUserSetting(c *gin.Context) {
 		return
 	}
 
-	// 验证预警类型
-	if req.QuotaWarningType != dto.NotifyTypeEmail && req.QuotaWarningType != dto.NotifyTypeWebhook && req.QuotaWarningType != dto.NotifyTypeBark && req.QuotaWarningType != dto.NotifyTypeGotify {
-		common.ApiErrorT(c, "Invalid warning type")
+	// 验证通知方式，去掉重复项以免同一方式发送多次
+	requested := req.NotifyTypes
+	if requested == nil {
+		requested = []string{req.QuotaWarningType}
+	}
+	if len(requested) == 0 {
+		common.ApiErrorT(c, "Select at least one notification method")
 		return
+	}
+	supported := []string{dto.NotifyTypeEmail, dto.NotifyTypeWebhook, dto.NotifyTypeBark, dto.NotifyTypeGotify, dto.NotifyTypeWeCom}
+	var methods []string
+	for _, method := range requested {
+		if !slices.Contains(supported, method) {
+			common.ApiErrorT(c, "Invalid warning type")
+			return
+		}
+		if !slices.Contains(methods, method) {
+			methods = append(methods, method)
+		}
 	}
 
 	// 验证预警阈值，0 表示使用系统默认阈值
@@ -1355,7 +1373,7 @@ func UpdateUserSetting(c *gin.Context) {
 	}
 
 	// 如果是webhook类型,验证webhook地址
-	if req.QuotaWarningType == dto.NotifyTypeWebhook {
+	if slices.Contains(methods, dto.NotifyTypeWebhook) {
 		if req.WebhookUrl == "" {
 			common.ApiErrorT(c, "Webhook URL cannot be empty")
 			return
@@ -1368,7 +1386,7 @@ func UpdateUserSetting(c *gin.Context) {
 	}
 
 	// 如果是邮件类型，验证邮箱地址
-	if req.QuotaWarningType == dto.NotifyTypeEmail && req.NotificationEmail != "" {
+	if slices.Contains(methods, dto.NotifyTypeEmail) && req.NotificationEmail != "" {
 		// 验证邮箱格式
 		if !strings.Contains(req.NotificationEmail, "@") {
 			common.ApiErrorT(c, "Invalid email address")
@@ -1377,7 +1395,7 @@ func UpdateUserSetting(c *gin.Context) {
 	}
 
 	// 如果是Bark类型，验证Bark URL
-	if req.QuotaWarningType == dto.NotifyTypeBark {
+	if slices.Contains(methods, dto.NotifyTypeBark) {
 		if req.BarkUrl == "" {
 			common.ApiErrorT(c, "Bark push URL cannot be empty")
 			return
@@ -1394,8 +1412,25 @@ func UpdateUserSetting(c *gin.Context) {
 		}
 	}
 
+	// 如果是企业微信类型，验证群机器人地址
+	if slices.Contains(methods, dto.NotifyTypeWeCom) {
+		if req.WeComWebhookUrl == "" {
+			common.ApiErrorT(c, "WeCom webhook URL cannot be empty")
+			return
+		}
+		if _, err := url.ParseRequestURI(req.WeComWebhookUrl); err != nil {
+			common.ApiErrorT(c, "Invalid WeCom webhook URL")
+			return
+		}
+		// 检查是否是HTTP或HTTPS
+		if !strings.HasPrefix(req.WeComWebhookUrl, "https://") && !strings.HasPrefix(req.WeComWebhookUrl, "http://") {
+			common.ApiErrorT(c, "URL must start with http:// or https://")
+			return
+		}
+	}
+
 	// 如果是Gotify类型，验证Gotify URL和Token
-	if req.QuotaWarningType == dto.NotifyTypeGotify {
+	if slices.Contains(methods, dto.NotifyTypeGotify) {
 		if req.GotifyUrl == "" {
 			common.ApiErrorT(c, "Gotify server URL cannot be empty")
 			return
@@ -1425,7 +1460,8 @@ func UpdateUserSetting(c *gin.Context) {
 	// 从已保存的设置出发，语言、侧边栏、扣费策略等不由此表单管理的字段保持不变；
 	// 请求未携带的开关也保持原值
 	settings := user.GetSetting()
-	settings.NotifyType = req.QuotaWarningType
+	settings.NotifyType = methods[0]
+	settings.NotifyTypes = methods
 	settings.QuotaWarningThreshold = req.QuotaWarningThreshold
 	settings.AcceptUnsetRatioModel = req.AcceptUnsetModelRatioModel
 	settings.RecordIpLog = req.RecordIpLog
@@ -1446,22 +1482,27 @@ func UpdateUserSetting(c *gin.Context) {
 	settings.NotificationEmail = ""
 	settings.BarkUrl = ""
 	settings.GotifyUrl, settings.GotifyToken, settings.GotifyPriority = "", "", 0
-	switch req.QuotaWarningType {
-	case dto.NotifyTypeWebhook:
-		settings.WebhookUrl = req.WebhookUrl
-		settings.WebhookSecret = req.WebhookSecret
-	case dto.NotifyTypeEmail:
-		settings.NotificationEmail = req.NotificationEmail
-	case dto.NotifyTypeBark:
-		settings.BarkUrl = req.BarkUrl
-	case dto.NotifyTypeGotify:
-		settings.GotifyUrl = req.GotifyUrl
-		settings.GotifyToken = req.GotifyToken
-		// Gotify优先级范围0-10，超出范围则使用默认值5
-		if req.GotifyPriority < 0 || req.GotifyPriority > 10 {
-			settings.GotifyPriority = 5
-		} else {
-			settings.GotifyPriority = req.GotifyPriority
+	settings.WeComWebhookUrl = ""
+	for _, method := range methods {
+		switch method {
+		case dto.NotifyTypeWebhook:
+			settings.WebhookUrl = req.WebhookUrl
+			settings.WebhookSecret = req.WebhookSecret
+		case dto.NotifyTypeEmail:
+			settings.NotificationEmail = req.NotificationEmail
+		case dto.NotifyTypeBark:
+			settings.BarkUrl = req.BarkUrl
+		case dto.NotifyTypeWeCom:
+			settings.WeComWebhookUrl = req.WeComWebhookUrl
+		case dto.NotifyTypeGotify:
+			settings.GotifyUrl = req.GotifyUrl
+			settings.GotifyToken = req.GotifyToken
+			// Gotify优先级范围0-10，超出范围则使用默认值5
+			if req.GotifyPriority < 0 || req.GotifyPriority > 10 {
+				settings.GotifyPriority = 5
+			} else {
+				settings.GotifyPriority = req.GotifyPriority
+			}
 		}
 	}
 

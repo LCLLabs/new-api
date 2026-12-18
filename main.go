@@ -278,6 +278,17 @@ func main() {
 	if common.DataExportEnabled {
 		model.SaveQuotaDataCache()
 	}
+	// Channel notices still waiting to be merged go out now, without letting an
+	// unreachable receiver hold up the exit.
+	noticesSent := make(chan struct{})
+	go func() {
+		defer close(noticesSent)
+		service.FlushChannelNotices()
+	}()
+	select {
+	case <-noticesSent:
+	case <-time.After(10 * time.Second):
+	}
 	common.SysLog(common.LogText("server exited"))
 }
 

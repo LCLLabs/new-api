@@ -544,6 +544,9 @@ func relaxNoticeDelivery(t *testing.T, onNotice func(title string)) {
 		*fetch = previousFetch
 	})
 	constant.NotifyLimitCount = 100
+	channelNotices.Lock()
+	channelNotices.pending = nil
+	channelNotices.Unlock()
 	httpClient, system_setting.WorkerUrl = receiver.Client(), ""
 	fetch.EnableSSRFProtection = false
 	admin := &model.User{Username: "root", Password: "password", Role: common.RoleRootUser, Status: common.UserStatusEnabled, Email: "root@example.com"}
@@ -585,6 +588,7 @@ func TestRefreshReloginDisablesAndNotifies(t *testing.T) {
 			require.ErrorIs(t, err, ErrPluginCredentialNeedsLogin)
 
 			assert.True(t, storedCredential(t, channel.Id, index).NeedsLogin)
+			FlushChannelNotices()
 			assert.EqualValues(t, 1, notices.Load())
 			after := storedChannel(t, channel.Id)
 			if tc.multiKey {
@@ -1565,9 +1569,11 @@ func TestScheduledOwnDisableDoesNotBecomeScanTrigger(t *testing.T) {
 	}))
 	defer server.Close()
 	plugin := registerScheduledPlugin(t, `export function scheduled(ctx) {
- utils.fetch({url: ctx.baseUrl}); return {next: 3600, keyStatus: "auto_disabled"};
+ utils.fetch({url: ctx.baseUrl}); return {next: 3600, keyStatus: "auto_disabled", notify: "Key disabled"};
 }`)
 	channel := createProviderChannel(t, plugin.Meta.Key, server.URL, "own-key", false)
+	// The plugin's own notice is sent by the worker after it stores the status,
+	// so holding it keeps the worker running with the key already disabled.
 	entered, release := make(chan struct{}), make(chan struct{})
 	releaseNotice := sync.OnceFunc(func() { close(release) })
 	defer releaseNotice()

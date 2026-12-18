@@ -16,7 +16,14 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { Bell, Loader2, Mail, Server, Webhook } from 'lucide-react'
+import {
+  Bell,
+  Loader2,
+  Mail,
+  MessagesSquare,
+  Server,
+  Webhook,
+} from 'lucide-react'
 import { useState, useEffect, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -51,6 +58,7 @@ const NOTIFICATION_ICONS: Record<NotifyType, typeof Mail> = {
   webhook: Webhook,
   bark: Bell,
   gotify: Server,
+  wecom: MessagesSquare,
 }
 
 // ============================================================================
@@ -122,7 +130,7 @@ export function NotificationTab({
     }
   }
 
-  const notifyType = settings.notify_type
+  const notifyTypes = settings.notify_types
   // Switches the user never chose: reminders stay on, and root alone gets
   // channel notifications.
   const quotaWarningEnabled = settings.quota_warning_enabled ?? true
@@ -144,18 +152,19 @@ export function NotificationTab({
           <div className='space-y-2.5'>
             <Label>{t('Notification Method')}</Label>
             <ToggleGroup
-              value={[notifyType]}
+              multiple
+              value={notifyTypes}
               onValueChange={(value) => {
-                const nextValue = value.find((item) => item !== notifyType)
-                if (nextValue) {
-                  updateField('notify_type', nextValue as NotifyType)
+                // The last selected method cannot be turned off.
+                if (value.length > 0) {
+                  updateField('notify_types', value as NotifyType[])
                 }
               }}
               aria-label={t('Notification Method')}
               variant='outline'
               size='lg'
               spacing={2}
-              className='grid w-full grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3'
+              className='grid w-full grid-cols-2 gap-2 sm:grid-cols-5 sm:gap-3'
             >
               {NOTIFICATION_METHODS.map((method) => {
                 const Icon = NOTIFICATION_ICONS[method.value]
@@ -173,10 +182,15 @@ export function NotificationTab({
                 )
               })}
             </ToggleGroup>
+            <p className='text-muted-foreground text-xs'>
+              {t(
+                'Select one or more methods. Each notification is sent to all of them.'
+              )}
+            </p>
           </div>
 
           {/* Email Settings */}
-          {notifyType === 'email' && (
+          {notifyTypes.includes('email') && (
             <div className='space-y-1.5'>
               <Label htmlFor='notifyEmail'>{t('Notification Email')}</Label>
               <Input
@@ -193,7 +207,7 @@ export function NotificationTab({
           )}
 
           {/* Webhook Settings */}
-          {notifyType === 'webhook' && (
+          {notifyTypes.includes('webhook') && (
             <>
               <div className='space-y-1.5'>
                 <Label htmlFor='webhookUrl'>{t('Webhook URL')}</Label>
@@ -221,7 +235,7 @@ export function NotificationTab({
           )}
 
           {/* Bark Settings */}
-          {notifyType === 'bark' && (
+          {notifyTypes.includes('bark') && (
             <div className='space-y-1.5'>
               <Label htmlFor='barkUrl'>{t('Bark Push URL')}</Label>
               <Input
@@ -241,7 +255,7 @@ export function NotificationTab({
           )}
 
           {/* Gotify Settings */}
-          {notifyType === 'gotify' && (
+          {notifyTypes.includes('gotify') && (
             <>
               <div className='space-y-1.5'>
                 <Label htmlFor='gotifyUrl'>{t('Gotify Server URL')}</Label>
@@ -315,6 +329,26 @@ export function NotificationTab({
                 </p>
               </div>
             </>
+          )}
+
+          {/* WeCom Settings */}
+          {notifyTypes.includes('wecom') && (
+            <div className='space-y-1.5'>
+              <Label htmlFor='wecomWebhookUrl'>{t('WeCom Webhook URL')}</Label>
+              <Input
+                id='wecomWebhookUrl'
+                type='url'
+                className='h-9'
+                value={settings.wecom_webhook_url}
+                onChange={(e) =>
+                  updateField('wecom_webhook_url', e.target.value)
+                }
+                placeholder='https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=...'
+              />
+              <p className='text-muted-foreground text-xs'>
+                {t('Add a group robot in WeCom and paste its webhook URL here')}
+              </p>
+            </div>
           )}
 
           {/* Notifications to receive */}
