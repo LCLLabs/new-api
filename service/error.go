@@ -167,19 +167,42 @@ func ResetStatusCode(newApiErr *types.NewAPIError, statusCodeMappingStr string) 
 // the original StatusCode. Local new-api client errors stay unchanged so 4xx
 // remains reserved for customer-side failures.
 func MapUpstreamErrorForClient(err *types.NewAPIError) {
-	if err == nil || !isUpstreamFacingError(err) {
+	if err == nil {
 		return
 	}
-	err.StatusCode = MapUpstreamErrorStatusForClient(err.StatusCode)
+	err.StatusCode = ClientStatusCode(err)
+}
+
+// ClientStatusCode is the status code MapUpstreamErrorForClient gives err.
+func ClientStatusCode(err *types.NewAPIError) int {
+	if err == nil {
+		return 0
+	}
+	if !isUpstreamFacingError(err) {
+		return err.StatusCode
+	}
+	return MapUpstreamErrorStatusForClient(err.StatusCode)
 }
 
 // MapUpstreamTaskErrorForClient applies the same client-facing status rewrite to
 // task errors that originated from upstream/channel failures.
 func MapUpstreamTaskErrorForClient(taskErr *taskdto.TaskError) {
-	if taskErr == nil || taskErr.LocalError {
+	if taskErr == nil {
 		return
 	}
-	taskErr.StatusCode = MapUpstreamErrorStatusForClient(taskErr.StatusCode)
+	taskErr.StatusCode = TaskClientStatusCode(taskErr)
+}
+
+// TaskClientStatusCode is the status code MapUpstreamTaskErrorForClient gives
+// taskErr.
+func TaskClientStatusCode(taskErr *taskdto.TaskError) int {
+	if taskErr == nil {
+		return 0
+	}
+	if taskErr.LocalError {
+		return taskErr.StatusCode
+	}
+	return MapUpstreamErrorStatusForClient(taskErr.StatusCode)
 }
 
 // MapUpstreamErrorStatusForClient maps an upstream HTTP status to the status

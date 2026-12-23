@@ -95,6 +95,9 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 
 	var relayInfo *relaycommon.RelayInfo
 	var ingressRecord []relaycommon.RequestPluginRecord
+	// The deferred error response below rewrites the status code with
+	// MapUpstreamErrorForClient.
+	service.UseClientStatusInErrorLogs(c)
 	// Registered first so that it runs last: the request plugins' report
 	// hooks receive the request once the client has the whole response and
 	// the request has settled.
@@ -105,11 +108,19 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 	defer func() {
 		if newAPIError != nil {
 			service.RecordRequestPolicyTermination(c, newAPIError)
+			// Before the client status mapping and the request id change
+			// the error, as the attempt logs show it.
+			service.RecordFinalRelayErrorLog(c, c.GetInt("channel_id"), newAPIError, relayInfo, service.ClientStatusCode(newAPIError))
 			finalError := common.LocalLogPreview(newAPIError.Error())
 			middleware.RememberFinalRequestError(c, finalError)
-			logger.LogError(c, common.LogText("relay error: %s", finalError))
-			newAPIError.SetMessage(common.MessageWithRequestId(newAPIError.Error(), requestId))
+			upstreamStatusCode := newAPIError.StatusCode
 			service.MapUpstreamErrorForClient(newAPIError)
+			if newAPIError.StatusCode != upstreamStatusCode {
+				logger.LogError(c, common.LogText("relay error (upstream status code: %d, client status code: %d): %s", upstreamStatusCode, newAPIError.StatusCode, finalError))
+			} else {
+				logger.LogError(c, common.LogText("relay error: %s", finalError))
+			}
+			newAPIError.SetMessage(common.MessageWithRequestId(newAPIError.Error(), requestId))
 			upstreamURLs := common.UpstreamAddresses(c)
 			if relayFormat != types.RelayFormatOpenAIRealtime && c.Writer.Written() &&
 				strings.HasPrefix(c.Writer.Header().Get("Content-Type"), "text/event-stream") {
@@ -608,7 +619,14 @@ func taskReportError(taskErr *taskdto.TaskError) *types.NewAPIError {
 // come from c.Request.Context: native task endpoints use the client context,
 // while the Responses bridge supplies an independently bounded context.
 func executeTaskSubmission(c *gin.Context, relayInfo *relaycommon.RelayInfo) (*taskSubmissionOutcome, *taskdto.TaskError) {
-	return executeTaskSubmissionWith(c, relayInfo, relay.RelayTaskSubmit)
+	// Every task error response rewrites the status code with
+	// MapUpstreamTaskErrorForClient.
+	service.UseClientStatusInErrorLogs(c)
+	outcome, taskErr := executeTaskSubmissionWith(c, relayInfo, relay.RelayTaskSubmit)
+	if taskErr != nil {
+		service.RecordFinalRelayErrorLog(c, c.GetInt("channel_id"), taskReportError(taskErr), relayInfo, service.TaskClientStatusCode(taskErr))
+	}
+	return outcome, taskErr
 }
 
 type taskSubmitAttempt func(*gin.Context, *relaycommon.RelayInfo) (*relay.TaskSubmitResult, *taskdto.TaskError)

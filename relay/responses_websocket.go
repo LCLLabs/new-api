@@ -253,6 +253,8 @@ func (s *responsesWSSession) runCall(c *gin.Context, state *responsesWSCallState
 	// stopErr is the error the client gets for a response a request plugin
 	// stopped while checking its text.
 	var stopErr *types.NewAPIError
+	// Every create on the connection is its own request for its error logs.
+	service.ResetRelayErrorLogs(c)
 	defer func() {
 		if recovered := recover(); recovered != nil {
 			apiErr = types.NewError(fmt.Errorf("responses websocket call panic: %v", recovered), types.ErrorCodeBadResponse, types.ErrOptionWithSkipRetry())
@@ -262,6 +264,8 @@ func (s *responsesWSSession) runCall(c *gin.Context, state *responsesWSCallState
 			info = &relaycommon.RelayInfo{OriginModelName: modelName, UsingGroup: common.GetContextKeyString(c, appconstant.ContextKeyUsingGroup), StartTime: started}
 			info.SetRequestPluginIngress(ingressSteps, ingressRecord)
 		}
+		// The WebSocket error event carries the status code unchanged.
+		service.RecordFinalRelayErrorLog(c, c.GetInt("channel_id"), apiErr, info, 0)
 		perfmetrics.RecordRelayResult(c.Request.Context(), info, apiErr)
 		// Settlement already marks the request policy successful, and nothing
 		// reads a termination decision after this point on the WebSocket path,

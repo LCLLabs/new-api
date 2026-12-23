@@ -750,6 +750,14 @@ export function DetailsDialog(props: DetailsDialogProps) {
             <DetailRow label={t('Retry Chain')} value={channelChain} mono />
           )}
 
+          {props.isAdmin && adminInfo?.upstream_status_code != null && (
+            <DetailRow
+              label={t('Upstream Status Code')}
+              value={String(adminInfo.upstream_status_code)}
+              mono
+            />
+          )}
+
           {props.log.token_name && (
             <DetailRow
               label={t('Token')}

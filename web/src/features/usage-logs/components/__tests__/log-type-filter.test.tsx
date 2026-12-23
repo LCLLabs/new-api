@@ -36,6 +36,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vitest'
 
 import { api } from '@/lib/api'
+import { useAuthStore } from '@/stores/auth-store'
 
 import { CommonLogsFilterBar } from '../common-logs-filter-bar'
 import { UsageLogsProvider } from '../usage-logs-provider'
@@ -54,10 +55,14 @@ function FilterFixture() {
 }
 
 async function renderFilter() {
+  const groupResponses: Record<string, unknown> = {
+    '/api/user/self/groups': {},
+    '/api/group/': [],
+  }
   vi.spyOn(api, 'get').mockImplementation(async (url) => ({
     data: {
       success: true,
-      data: url === '/api/user/self/groups' ? {} : { quota: 0, rpm: 0, tpm: 0 },
+      data: groupResponses[url] ?? { quota: 0, rpm: 0, tpm: 0 },
     },
   }))
   const root = createRootRoute()
@@ -87,6 +92,7 @@ async function renderFilter() {
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
+  useAuthStore.getState().auth.setUser(null)
 })
 
 it('marks only retired log types as deprecated while keeping historical filters selectable', async () => {
@@ -126,5 +132,25 @@ it('marks only retired log types as deprecated while keeping historical filters 
   await userEvent.click(screen.getByRole('button', { name: 'Search' }))
   await waitFor(() =>
     expect(router.state.location.search).toMatchObject({ type: ['7'], page: 1 })
+  )
+})
+
+it('hides the retried error type from a user viewing their own logs', async () => {
+  await renderFilter()
+  await userEvent.click(screen.getByRole('combobox', { name: 'Type' }))
+  expect(screen.getByRole('option', { name: 'Error' })).toBeVisible()
+  expect(
+    screen.queryByRole('option', { name: 'Retried Error' })
+  ).not.toBeInTheDocument()
+})
+
+it('lets an administrator filter by the retried error type', async () => {
+  useAuthStore.getState().auth.setUser({ id: 1, username: 'admin', role: 10 })
+  const router = await renderFilter()
+  await userEvent.click(screen.getByRole('combobox', { name: 'Type' }))
+  await userEvent.click(screen.getByRole('option', { name: 'Retried Error' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Search' }))
+  await waitFor(() =>
+    expect(router.state.location.search).toMatchObject({ type: ['8'], page: 1 })
   )
 })
