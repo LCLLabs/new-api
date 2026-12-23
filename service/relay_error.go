@@ -76,11 +76,71 @@ func ProcessChannelError(c *gin.Context, channelError types.ChannelError, err *t
 	RecordRelayErrorLog(c, channelError.ChannelId, err, relayInfo)
 }
 
+// relayErrorLogState tells which error logs the request being relayed wrote:
+// retried for an attempt only administrators see, visible for one its user
+// sees.
+type relayErrorLogState struct {
+	retried bool
+	visible bool
+}
+
+const relayErrorLogStateKey = "relay_error_log_state"
+
+func relayErrorLogs(c *gin.Context) *relayErrorLogState {
+	if value, ok := c.Get(relayErrorLogStateKey); ok {
+		return value.(*relayErrorLogState)
+	}
+	state := &relayErrorLogState{}
+	c.Set(relayErrorLogStateKey, state)
+	return state
+}
+
+// ResetRelayErrorLogs starts a new request on a connection that relays
+// several, such as a Responses WebSocket, for RecordFinalRelayErrorLog.
+func ResetRelayErrorLogs(c *gin.Context) {
+	c.Set(relayErrorLogStateKey, &relayErrorLogState{})
+}
+
 // RecordRelayErrorLog writes the error log of a failed relay request when
 // error logs are on. channelId is 0 for a request that reached no channel.
+// An attempt that is retried is logged as model.LogTypeRetryError, which only
+// administrators see.
 func RecordRelayErrorLog(c *gin.Context, channelId int, err *types.NewAPIError, relayInfo *relaycommon.RelayInfo) {
+	// The retry loops record the retry decision for a failed attempt
+	// (RecordPolicyFailure) before they write its error log, so the last
+	// policy event tells whether another attempt follows this one.
+	logType := model.LogTypeError
+	if events := RequestPolicy(c).Events(); len(events) > 0 && events[len(events)-1].Decision.Action == "retry" {
+		logType = model.LogTypeRetryError
+	}
+	recordRelayErrorLog(c, logType, channelId, err, relayInfo)
+}
+
+// RecordFinalRelayErrorLog gives a failed request an error log its user sees
+// when every error log it wrote was a retried attempt. A retry decision does
+// not promise another attempt: the next one can find no channel, fail before
+// it reaches the upstream, or exceed the attempt limit. Requests that wrote no
+// retried attempt keep their logging unchanged.
+func RecordFinalRelayErrorLog(c *gin.Context, channelId int, err *types.NewAPIError, relayInfo *relaycommon.RelayInfo) {
+	if err == nil {
+		return
+	}
+	state := relayErrorLogs(c)
+	if !state.retried || state.visible {
+		return
+	}
+	recordRelayErrorLog(c, model.LogTypeError, channelId, err, relayInfo)
+}
+
+func recordRelayErrorLog(c *gin.Context, logType int, channelId int, err *types.NewAPIError, relayInfo *relaycommon.RelayInfo) {
 	if !constant.ErrorLogEnabled || !types.IsRecordErrorLog(err) {
 		return
+	}
+	state := relayErrorLogs(c)
+	if logType == model.LogTypeRetryError {
+		state.retried = true
+	} else {
+		state.visible = true
 	}
 	userId := c.GetInt("id")
 	tokenName := c.GetString("token_name")
@@ -103,5 +163,5 @@ func RecordRelayErrorLog(c *gin.Context, channelId int, err *types.NewAPIError, 
 		startTime = time.Now()
 	}
 	useTimeSeconds := int(time.Since(startTime).Seconds())
-	model.RecordErrorLog(c, userId, channelId, modelName, tokenName, err.MaskSensitiveErrorWithStatusCode(common.UpstreamAddresses(c)...), tokenId, useTimeSeconds, common.GetContextKeyBool(c, constant.ContextKeyIsStream), userGroup, other)
+	model.RecordErrorLog(c, logType, userId, channelId, modelName, tokenName, err.MaskSensitiveErrorWithStatusCode(common.UpstreamAddresses(c)...), tokenId, useTimeSeconds, common.GetContextKeyBool(c, constant.ContextKeyIsStream), userGroup, other)
 }

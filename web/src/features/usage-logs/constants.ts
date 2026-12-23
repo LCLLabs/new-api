@@ -60,6 +60,7 @@ export const LOG_TYPE_ENUM = {
   ERROR: 5,
   REFUND: 6,
   LOGIN: 7,
+  RETRY_ERROR: 8,
 } as const
 
 /**
@@ -98,6 +99,7 @@ export const LOG_TYPES = [
   { value: 5, label: 'Error', color: 'red' },
   { value: 6, label: 'Refund', color: 'blue' },
   { value: 7, label: 'Login', color: 'teal' },
+  { value: 8, label: 'Retried Error', color: 'orange' },
 ] as const
 
 /**
@@ -106,7 +108,12 @@ export const LOG_TYPES = [
  * must not expose the display-only "Unknown" label for that value.
  */
 export const LOG_TYPE_FILTERS = [
-  { label: 'All Types', value: LOG_TYPE_ALL_VALUE, deprecated: false },
+  {
+    label: 'All Types',
+    value: LOG_TYPE_ALL_VALUE,
+    deprecated: false,
+    adminOnly: false,
+  },
   ...LOG_TYPES.filter((type) => type.value !== LOG_TYPE_ENUM.UNKNOWN).map(
     (type) => ({
       label: type.label,
@@ -114,6 +121,9 @@ export const LOG_TYPE_FILTERS = [
       deprecated:
         type.value === LOG_TYPE_ENUM.MANAGE ||
         type.value === LOG_TYPE_ENUM.LOGIN,
+      // A failed attempt that was retried on another channel; the backend
+      // only returns it to administrators.
+      adminOnly: type.value === LOG_TYPE_ENUM.RETRY_ERROR,
     })
   ),
 ] as const
@@ -351,9 +361,9 @@ export const LOG_CATEGORY_LABELS: Record<LogCategory, string> = {
 /**
  * Log types that are displayable (have detailed info)
  */
-export const DISPLAYABLE_LOG_TYPES = [0, 2, 5, 6] as const
+export const DISPLAYABLE_LOG_TYPES = [0, 2, 5, 6, 8] as const
 
 /**
  * Log types that show timing info
  */
-export const TIMING_LOG_TYPES = [2, 5] as const
+export const TIMING_LOG_TYPES = [2, 5, 8] as const

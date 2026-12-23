@@ -714,6 +714,7 @@
   "refund succeeded but clearing the task quota failed, task %s: %s": "退款成功但清除 task quota 失败 task %s: %s",
   "refunding the difference after pre-consume: %s (actual %s, pre-consumed %s)": "预扣费后返还扣费：%s（实际消耗：%s，预扣费：%s）",
   "relay error (channel #%d, status code %d): %s": "转发请求出错 (渠道 #%d，状态码 %d): %s",
+  "relay error (upstream status code: %d, client status code: %d): %s": "转发请求出错 (上游状态码 %d，返回客户端状态码 %d): %s",
   "relay error: %s": "转发请求出错: %s",
   "relay max idle conns per host: %d": "转发连接池每个主机的最大空闲连接数: %d",
   "relay max idle conns: %d": "转发连接池的最大空闲连接数: %d",

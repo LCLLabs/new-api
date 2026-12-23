@@ -1,7 +1,9 @@
 package controller
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -11,6 +13,7 @@ import (
 	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/relaykit/types"
+	"github.com/QuantumNous/new-api/service"
 
 	"github.com/gin-gonic/gin"
 	"github.com/glebarez/sqlite"
@@ -19,7 +22,10 @@ import (
 	"gorm.io/gorm"
 )
 
-func TestProcessChannelErrorUsesSnapshotWithoutLeakingChannelMetadata(t *testing.T) {
+// useRelayErrorLogDatabase points the main and log databases at a fresh
+// SQLite database with error logs on and returns a request context of user 7.
+func useRelayErrorLogDatabase(t *testing.T) (*gorm.DB, *gin.Context) {
+	t.Helper()
 	gin.SetMode(gin.TestMode)
 	previousDB, previousLogDB := model.DB, model.LOG_DB
 	previousRedisEnabled := common.RedisEnabled
@@ -32,7 +38,7 @@ func TestProcessChannelErrorUsesSnapshotWithoutLeakingChannelMetadata(t *testing
 	sqlDB, err := database.DB()
 	require.NoError(t, err)
 	sqlDB.SetMaxOpenConns(1)
-	require.NoError(t, database.AutoMigrate(&model.User{}, &model.Log{}))
+	require.NoError(t, database.AutoMigrate(&model.User{}, &model.Channel{}, &model.Log{}))
 	model.DB, model.LOG_DB = database, database
 	common.RedisEnabled = false
 	common.SetDatabaseTypes(common.DatabaseTypeSQLite, common.DatabaseTypeSQLite)
@@ -55,11 +61,16 @@ func TestProcessChannelErrorUsesSnapshotWithoutLeakingChannelMetadata(t *testing
 	ctx.Set("token_id", 11)
 	ctx.Set("original_model", "gpt-test")
 	ctx.Set("group", "default")
+	common.SetContextKey(ctx, constant.ContextKeyRequestStartTime, time.Now().Add(-time.Second))
+	return database, ctx
+}
+
+func TestProcessChannelErrorUsesSnapshotWithoutLeakingChannelMetadata(t *testing.T) {
+	database, ctx := useRelayErrorLogDatabase(t)
 	ctx.Set("channel_id", 202)
 	ctx.Set("channel_name", "mutable-context-channel")
 	ctx.Set("channel_type", 9)
 	ctx.Set("use_channel", []string{"101"})
-	common.SetContextKey(ctx, constant.ContextKeyRequestStartTime, time.Now().Add(-time.Second))
 
 	channelSnapshot := types.ChannelError{
 		ChannelId:   101,
@@ -95,5 +106,123 @@ func TestProcessChannelErrorUsesSnapshotWithoutLeakingChannelMetadata(t *testing
 	assert.NotContains(t, userOther, "admin_info")
 	for _, key := range []string{"channel_id", "channel_name", "channel_type"} {
 		assert.NotContains(t, userOther, key)
+	}
+}
+
+func TestRetriedAttemptErrorLogIsHiddenFromUser(t *testing.T) {
+	database, ctx := useRelayErrorLogDatabase(t)
+	retried := types.NewOpenAIError(errors.New("first channel failed"), types.ErrorCodeBadResponseStatusCode, http.StatusUnauthorized)
+	final := types.NewOpenAIError(errors.New("second channel failed"), types.ErrorCodeBadResponseStatusCode, http.StatusBadGateway)
+
+	service.RecordPolicyFailure(ctx, 101, retried, service.PolicyDecision{Action: "retry", Reason: "retry_status_matched", Source: "global"})
+	processChannelError(ctx, types.ChannelError{ChannelId: 101}, retried, nil)
+	service.RecordPolicyFailure(ctx, 102, final, service.PolicyDecision{Action: "stop", Reason: "retry_exhausted", Source: "system"})
+	processChannelError(ctx, types.ChannelError{ChannelId: 102}, final, nil)
+
+	var stored []model.Log
+	require.NoError(t, database.Order("id").Find(&stored).Error)
+	require.Len(t, stored, 2)
+	assert.Equal(t, model.LogTypeRetryError, stored[0].Type)
+	assert.Equal(t, 101, stored[0].ChannelId)
+	assert.Equal(t, model.LogTypeError, stored[1].Type)
+	assert.Equal(t, 102, stored[1].ChannelId)
+
+	userLogs, total, err := model.GetUserLogs(7, model.LogFilter{}, 0, 10)
+	require.NoError(t, err)
+	assert.Equal(t, int64(1), total)
+	require.Len(t, userLogs, 1)
+	assert.Equal(t, model.LogTypeError, userLogs[0].Type)
+
+	retryOnly, retryTotal, err := model.GetUserLogs(7, model.LogFilter{Type: model.LogTypeRetryError}, 0, 10)
+	require.NoError(t, err)
+	assert.Zero(t, retryTotal)
+	assert.Empty(t, retryOnly)
+
+	var exported []int
+	require.NoError(t, model.StreamUserLogs(context.Background(), 7, model.LogFilter{}, func(log *model.Log) error {
+		exported = append(exported, log.Type)
+		return nil
+	}))
+	assert.Equal(t, []int{model.LogTypeError}, exported)
+
+	tokenLogs, err := model.GetLogByTokenId(11)
+	require.NoError(t, err)
+	require.Len(t, tokenLogs, 1)
+	assert.Equal(t, model.LogTypeError, tokenLogs[0].Type)
+
+	adminLogs, adminTotal, err := model.GetAllLogs(model.LogFilter{Type: model.LogTypeRetryError}, 0, 10)
+	require.NoError(t, err)
+	assert.Equal(t, int64(1), adminTotal)
+	require.Len(t, adminLogs, 1)
+	assert.Equal(t, 101, adminLogs[0].ChannelId)
+}
+
+func TestFinalRelayErrorLogBackfillsRequestsWithOnlyRetriedAttempts(t *testing.T) {
+	retryDecision := service.PolicyDecision{Action: "retry", Reason: "retry_status_matched", Source: "global"}
+	stopDecision := service.PolicyDecision{Action: "stop", Reason: "retry_exhausted", Source: "system"}
+	attemptErr := func(message string) *types.NewAPIError {
+		return types.NewOpenAIError(errors.New(message), types.ErrorCodeBadResponseStatusCode, http.StatusUnauthorized)
+	}
+	noChannel := types.NewError(errors.New("no available channel"), types.ErrorCodeGetChannelFailed, types.ErrOptionWithSkipRetry())
+
+	cases := []struct {
+		name      string
+		decisions []service.PolicyDecision
+		final     func(attempts []*types.NewAPIError) *types.NewAPIError
+		wantTypes []int
+		wantUser  []string
+	}{
+		{
+			name:      "retried attempt then no channel",
+			decisions: []service.PolicyDecision{retryDecision},
+			final:     func([]*types.NewAPIError) *types.NewAPIError { return noChannel },
+			wantTypes: []int{model.LogTypeRetryError, model.LogTypeError},
+			wantUser:  []string{"status_code=500, no available channel"},
+		},
+		{
+			name:      "retry decided on the last allowed attempt",
+			decisions: []service.PolicyDecision{retryDecision, retryDecision},
+			final:     func(attempts []*types.NewAPIError) *types.NewAPIError { return attempts[1] },
+			wantTypes: []int{model.LogTypeRetryError, model.LogTypeRetryError, model.LogTypeError},
+			wantUser:  []string{"status_code=401, attempt 2"},
+		},
+		{
+			name:      "final attempt already visible",
+			decisions: []service.PolicyDecision{retryDecision, stopDecision},
+			final:     func(attempts []*types.NewAPIError) *types.NewAPIError { return attempts[1] },
+			wantTypes: []int{model.LogTypeRetryError, model.LogTypeError},
+			wantUser:  []string{"status_code=401, attempt 2"},
+		},
+		{
+			name:      "request failed before any attempt",
+			final:     func([]*types.NewAPIError) *types.NewAPIError { return noChannel },
+			wantTypes: []int{},
+			wantUser:  []string{},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			database, ctx := useRelayErrorLogDatabase(t)
+			attempts := make([]*types.NewAPIError, 0, len(tc.decisions))
+			for i, decision := range tc.decisions {
+				err := attemptErr(fmt.Sprintf("attempt %d", i+1))
+				attempts = append(attempts, err)
+				service.RecordPolicyFailure(ctx, 101+i, err, decision)
+				processChannelError(ctx, types.ChannelError{ChannelId: 101 + i}, err, nil)
+			}
+
+			service.RecordFinalRelayErrorLog(ctx, 0, tc.final(attempts), nil)
+
+			var storedTypes []int
+			require.NoError(t, database.Model(&model.Log{}).Order("id").Pluck("type", &storedTypes).Error)
+			assert.Equal(t, tc.wantTypes, storedTypes)
+			userLogs, _, err := model.GetUserLogs(7, model.LogFilter{}, 0, 10)
+			require.NoError(t, err)
+			userContents := make([]string, 0, len(userLogs))
+			for _, log := range userLogs {
+				userContents = append(userContents, log.Content)
+			}
+			assert.Equal(t, tc.wantUser, userContents)
+		})
 	}
 }
