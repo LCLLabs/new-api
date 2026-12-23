@@ -264,7 +264,8 @@ func (s *responsesWSSession) runCall(c *gin.Context, state *responsesWSCallState
 			info = &relaycommon.RelayInfo{OriginModelName: modelName, UsingGroup: common.GetContextKeyString(c, appconstant.ContextKeyUsingGroup), StartTime: started}
 			info.SetRequestPluginIngress(ingressSteps, ingressRecord)
 		}
-		service.RecordFinalRelayErrorLog(c, c.GetInt("channel_id"), apiErr, info)
+		// The WebSocket error event carries the status code unchanged.
+		service.RecordFinalRelayErrorLog(c, c.GetInt("channel_id"), apiErr, info, 0)
 		perfmetrics.RecordRelayResult(c.Request.Context(), info, apiErr)
 		// Settlement already marks the request policy successful, and nothing
 		// reads a termination decision after this point on the WebSocket path,

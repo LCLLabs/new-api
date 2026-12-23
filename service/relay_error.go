@@ -1,6 +1,7 @@
 package service
 
 import (
+	"fmt"
 	"time"
 
 	"github.com/QuantumNous/new-api/common"
@@ -101,6 +102,16 @@ func ResetRelayErrorLogs(c *gin.Context) {
 	c.Set(relayErrorLogStateKey, &relayErrorLogState{})
 }
 
+const relayErrorLogClientStatusKey = "relay_error_log_client_status"
+
+// UseClientStatusInErrorLogs is for request paths that rewrite the status code
+// of a failure with MapUpstreamErrorForClient or MapUpstreamTaskErrorForClient
+// before they answer. The error logs a user sees then show the status code the
+// client received, and administrators also get the upstream status code.
+func UseClientStatusInErrorLogs(c *gin.Context) {
+	c.Set(relayErrorLogClientStatusKey, true)
+}
+
 // RecordRelayErrorLog writes the error log of a failed relay request when
 // error logs are on. channelId is 0 for a request that reached no channel.
 // An attempt that is retried is logged as model.LogTypeRetryError, which only
@@ -113,15 +124,20 @@ func RecordRelayErrorLog(c *gin.Context, channelId int, err *types.NewAPIError, 
 	if events := RequestPolicy(c).Events(); len(events) > 0 && events[len(events)-1].Decision.Action == "retry" {
 		logType = model.LogTypeRetryError
 	}
-	recordRelayErrorLog(c, logType, channelId, err, relayInfo)
+	clientStatusCode := err.StatusCode
+	if c.GetBool(relayErrorLogClientStatusKey) {
+		clientStatusCode = ClientStatusCode(err)
+	}
+	recordRelayErrorLog(c, logType, channelId, err, relayInfo, clientStatusCode)
 }
 
 // RecordFinalRelayErrorLog gives a failed request an error log its user sees
 // when every error log it wrote was a retried attempt. A retry decision does
 // not promise another attempt: the next one can find no channel, fail before
 // it reaches the upstream, or exceed the attempt limit. Requests that wrote no
-// retried attempt keep their logging unchanged.
-func RecordFinalRelayErrorLog(c *gin.Context, channelId int, err *types.NewAPIError, relayInfo *relaycommon.RelayInfo) {
+// retried attempt keep their logging unchanged. clientStatusCode is the status
+// code the client receives for err; 0 means the client receives err's own.
+func RecordFinalRelayErrorLog(c *gin.Context, channelId int, err *types.NewAPIError, relayInfo *relaycommon.RelayInfo, clientStatusCode int) {
 	if err == nil {
 		return
 	}
@@ -129,10 +145,13 @@ func RecordFinalRelayErrorLog(c *gin.Context, channelId int, err *types.NewAPIEr
 	if !state.retried || state.visible {
 		return
 	}
-	recordRelayErrorLog(c, model.LogTypeError, channelId, err, relayInfo)
+	recordRelayErrorLog(c, model.LogTypeError, channelId, err, relayInfo, clientStatusCode)
 }
 
-func recordRelayErrorLog(c *gin.Context, logType int, channelId int, err *types.NewAPIError, relayInfo *relaycommon.RelayInfo) {
+// recordRelayErrorLog writes one error log. A model.LogTypeError row, which
+// its user sees, shows clientStatusCode; a retried attempt, which only
+// administrators see, shows the upstream status code.
+func recordRelayErrorLog(c *gin.Context, logType int, channelId int, err *types.NewAPIError, relayInfo *relaycommon.RelayInfo, clientStatusCode int) {
 	if !constant.ErrorLogEnabled || !types.IsRecordErrorLog(err) {
 		return
 	}
@@ -153,15 +172,29 @@ func recordRelayErrorLog(c *gin.Context, logType int, channelId int, err *types.
 	}
 	other.SetPublic("error_type", err.GetErrorType())
 	other.SetPublic("error_code", err.GetErrorCode())
-	other.SetPublic("status_code", err.StatusCode)
 	AppendRelayLogAdminInfo(c, relayInfo, other)
 	appendRequestPluginRecord(relayInfo, other)
 	AppendResponseModelLogInfo(relayInfo, other)
 	AppendTaskPluginContextAuditInfo(c, other)
+	statusCode := err.StatusCode
+	if logType == model.LogTypeError && clientStatusCode != 0 && clientStatusCode != err.StatusCode {
+		statusCode = clientStatusCode
+		other.SetAdmin("upstream_status_code", err.StatusCode)
+	}
+	other.SetPublic("status_code", statusCode)
+	upstreamURLs := common.UpstreamAddresses(c)
+	content := err.MaskSensitiveError(upstreamURLs...)
+	if statusCode != 0 {
+		if content == "" {
+			content = fmt.Sprintf("status_code=%d", statusCode)
+		} else {
+			content = fmt.Sprintf("status_code=%d, %s", statusCode, content)
+		}
+	}
 	startTime := common.GetContextKeyTime(c, constant.ContextKeyRequestStartTime)
 	if startTime.IsZero() {
 		startTime = time.Now()
 	}
 	useTimeSeconds := int(time.Since(startTime).Seconds())
-	model.RecordErrorLog(c, logType, userId, channelId, modelName, tokenName, err.MaskSensitiveErrorWithStatusCode(common.UpstreamAddresses(c)...), tokenId, useTimeSeconds, common.GetContextKeyBool(c, constant.ContextKeyIsStream), userGroup, other)
+	model.RecordErrorLog(c, logType, userId, channelId, modelName, tokenName, content, tokenId, useTimeSeconds, common.GetContextKeyBool(c, constant.ContextKeyIsStream), userGroup, other)
 }

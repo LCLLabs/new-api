@@ -52,7 +52,14 @@ function makeLog(other: LogOtherData): UsageLog {
   }
 }
 
-function renderDetails(isAdmin: boolean): void {
+function renderDetails(
+  isAdmin: boolean,
+  other: LogOtherData = {
+    admin_info: {
+      reject_reason: 'blocked by channel policy',
+    },
+  }
+): void {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   })
@@ -63,11 +70,7 @@ function renderDetails(isAdmin: boolean): void {
   render(
     <QueryClientProvider client={queryClient}>
       <DetailsDialog
-        log={makeLog({
-          admin_info: {
-            reject_reason: 'blocked by channel policy',
-          },
-        })}
+        log={makeLog(other)}
         isAdmin={isAdmin}
         isRoot={false}
         open
@@ -97,5 +100,26 @@ describe('usage log reject reason', () => {
 
     expect(screen.queryByText('Reject Reason')).toBeNull()
     expect(screen.queryByText('blocked by channel policy')).toBeNull()
+  })
+})
+
+describe('usage log upstream status code', () => {
+  // An error log whose upstream 401 reached the client as 502.
+  const remapped: LogOtherData = {
+    admin_info: { upstream_status_code: 401 },
+  }
+
+  test('shows admins the upstream status code behind a rewritten one', () => {
+    renderDetails(true, remapped)
+
+    expect(screen.getByText('Upstream Status Code')).toBeInTheDocument()
+    expect(screen.getByText('401')).toBeInTheDocument()
+  })
+
+  test('hides the upstream status code from the log owner', () => {
+    renderDetails(false, remapped)
+
+    expect(screen.queryByText('Upstream Status Code')).toBeNull()
+    expect(screen.queryByText('401')).toBeNull()
   })
 })

@@ -7346,6 +7346,7 @@
     "Upstream receives": "Nhà cung cấp nhận",
     "Upstream request failed": "Yêu cầu lên nguồn thất bại",
     "Upstream Request ID": "ID yêu cầu thượng nguồn",
+    "Upstream Status Code": "Mã trạng thái upstream",
     "Upstream response": "Phản hồi nguồn",
     "Upstream Response": "Upstream feedback",
     "Upstream Response (billing-usage-anthropic-estimated)": "Phản hồi upstream (billing-usage-anthropic-estimated)",

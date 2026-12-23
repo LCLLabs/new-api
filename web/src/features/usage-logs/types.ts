@@ -232,6 +232,9 @@ export interface LogOtherData {
     }
     // Reject / intercept reason (admin only)
     reject_reason?: string
+    // Error log (type=5): the status code the upstream returned when the
+    // client received a rewritten one, which the log content shows
+    upstream_status_code?: number
     task_plugin?: TaskPluginInfo
   }
   root_info?: {

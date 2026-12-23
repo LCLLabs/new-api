@@ -7346,6 +7346,7 @@
     "Upstream receives": "Провайдер получает",
     "Upstream request failed": "Запрос провайдеру не выполнен",
     "Upstream Request ID": "ID вышестоящего запроса",
+    "Upstream Status Code": "Код статуса upstream",
     "Upstream response": "Ответ провайдера",
     "Upstream Response": "Ответ Upstream",
     "Upstream Response (billing-usage-anthropic-estimated)": "Ответ upstream (billing-usage-anthropic-estimated)",

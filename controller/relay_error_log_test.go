@@ -211,7 +211,7 @@ func TestFinalRelayErrorLogBackfillsRequestsWithOnlyRetriedAttempts(t *testing.T
 				processChannelError(ctx, types.ChannelError{ChannelId: 101 + i}, err, nil)
 			}
 
-			service.RecordFinalRelayErrorLog(ctx, 0, tc.final(attempts), nil)
+			service.RecordFinalRelayErrorLog(ctx, 0, tc.final(attempts), nil, 0)
 
 			var storedTypes []int
 			require.NoError(t, database.Model(&model.Log{}).Order("id").Pluck("type", &storedTypes).Error)
@@ -224,5 +224,53 @@ func TestFinalRelayErrorLogBackfillsRequestsWithOnlyRetriedAttempts(t *testing.T
 			}
 			assert.Equal(t, tc.wantUser, userContents)
 		})
+	}
+}
+
+func TestUserErrorLogShowsClientStatusCode(t *testing.T) {
+	database, ctx := useRelayErrorLogDatabase(t)
+	service.UseClientStatusInErrorLogs(ctx)
+	retried := types.NewOpenAIError(errors.New("attempt 1"), types.ErrorCodeBadResponseStatusCode, http.StatusUnauthorized)
+	final := types.NewOpenAIError(errors.New("attempt 2"), types.ErrorCodeBadResponseStatusCode, http.StatusUnauthorized)
+	noChannel := types.NewError(errors.New("no available channel"), types.ErrorCodeGetChannelFailed, types.ErrOptionWithSkipRetry())
+
+	service.RecordPolicyFailure(ctx, 101, retried, service.PolicyDecision{Action: "retry", Reason: "retry_status_matched", Source: "global"})
+	processChannelError(ctx, types.ChannelError{ChannelId: 101}, retried, nil)
+	service.RecordPolicyFailure(ctx, 101, final, service.PolicyDecision{Action: "stop", Reason: "attempt_budget_exhausted", Source: "global"})
+	processChannelError(ctx, types.ChannelError{ChannelId: 101}, final, nil)
+
+	var stored []model.Log
+	require.NoError(t, database.Order("id").Find(&stored).Error)
+	require.Len(t, stored, 2)
+	assert.Equal(t, model.LogTypeRetryError, stored[0].Type)
+	assert.Equal(t, "status_code=401, attempt 1", stored[0].Content)
+	assert.Equal(t, model.LogTypeError, stored[1].Type)
+	assert.Equal(t, "status_code=502, attempt 2", stored[1].Content)
+	storedOther, err := common.StrToMap(stored[1].Other)
+	require.NoError(t, err)
+	assert.Equal(t, float64(http.StatusBadGateway), storedOther["status_code"])
+	adminInfo, ok := storedOther["admin_info"].(map[string]any)
+	require.True(t, ok)
+	assert.Equal(t, float64(http.StatusUnauthorized), adminInfo["upstream_status_code"])
+
+	userLogs, _, err := model.GetUserLogs(7, model.LogFilter{}, 0, 10)
+	require.NoError(t, err)
+	require.Len(t, userLogs, 1)
+	assert.Equal(t, "status_code=502, attempt 2", userLogs[0].Content)
+	userOther, err := common.StrToMap(userLogs[0].Other)
+	require.NoError(t, err)
+	assert.Equal(t, float64(http.StatusBadGateway), userOther["status_code"])
+	assert.NotContains(t, userOther, "admin_info")
+
+	// A status code the client mapping keeps adds no upstream status code.
+	require.NoError(t, database.Where("1 = 1").Delete(&model.Log{}).Error)
+	service.RecordRelayErrorLog(ctx, 0, noChannel, nil)
+	var kept model.Log
+	require.NoError(t, database.First(&kept).Error)
+	assert.Equal(t, "status_code=500, no available channel", kept.Content)
+	keptOther, err := common.StrToMap(kept.Other)
+	require.NoError(t, err)
+	if keptAdmin, ok := keptOther["admin_info"].(map[string]any); ok {
+		assert.NotContains(t, keptAdmin, "upstream_status_code")
 	}
 }
