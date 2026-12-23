@@ -183,12 +183,14 @@ func recordRelayErrorLog(c *gin.Context, logType int, channelId int, err *types.
 	}
 	other.SetPublic("status_code", statusCode)
 	upstreamURLs := common.UpstreamAddresses(c)
-	content := err.MaskSensitiveError(upstreamURLs...)
-	if statusCode != 0 {
-		if content == "" {
-			content = fmt.Sprintf("status_code=%d", statusCode)
-		} else {
-			content = fmt.Sprintf("status_code=%d, %s", statusCode, content)
+	content := errorLogContent(statusCode, err.MaskSensitiveError(upstreamURLs...))
+	if logType == model.LogTypeError {
+		// The user sees the message the client received. Administrators see
+		// the upstream text, which the admin log queries restore from
+		// admin_info.
+		if userContent := errorLogContent(statusCode, ClientErrorMessage(c, err, upstreamURLs...)); userContent != content {
+			other.SetAdmin(model.LogAdminUpstreamContentKey, content)
+			content = userContent
 		}
 	}
 	startTime := common.GetContextKeyTime(c, constant.ContextKeyRequestStartTime)
@@ -197,4 +199,16 @@ func recordRelayErrorLog(c *gin.Context, logType int, channelId int, err *types.
 	}
 	useTimeSeconds := int(time.Since(startTime).Seconds())
 	model.RecordErrorLog(c, logType, userId, channelId, modelName, tokenName, content, tokenId, useTimeSeconds, common.GetContextKeyBool(c, constant.ContextKeyIsStream), userGroup, other)
+}
+
+// errorLogContent is the content of an error log: the error message after
+// the status code.
+func errorLogContent(statusCode int, message string) string {
+	if statusCode == 0 {
+		return message
+	}
+	if message == "" {
+		return fmt.Sprintf("status_code=%d", statusCode)
+	}
+	return fmt.Sprintf("status_code=%d, %s", statusCode, message)
 }

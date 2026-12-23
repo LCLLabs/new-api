@@ -275,6 +275,10 @@ func (s *responsesWSSession) runCall(c *gin.Context, state *responsesWSCallState
 		}
 		// The request plugins' report hooks get the response once it settled.
 		requestplugin.Report(c, types.RelayFormatOpenAIResponses, info, ingressRecord, cmp.Or(apiErr, stopErr))
+		// The error event the client gets carries the client message.
+		if apiErr != nil {
+			apiErr.ReplaceMessage(service.ClientErrorMessage(c, apiErr, common.UpstreamAddresses(c)...))
+		}
 	}()
 	if modelName == "" {
 		return newResponsesWSInvalidRequestError(errors.New("model is required"))
