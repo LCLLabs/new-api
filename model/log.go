@@ -130,10 +130,32 @@ func formatUserLogs(logs []*Log, startIdx int) {
 	assignDisplayLogIds(logs, startIdx)
 }
 
+// LogAdminUpstreamContentKey holds, in admin_info, the upstream text of an
+// error log whose content shows its user only what the client received.
+const LogAdminUpstreamContentKey = "upstream_content"
+
+// restoreUpstreamContent gives an administrator the upstream text of an error
+// log in place of the content its user sees.
+func restoreUpstreamContent(log *Log) {
+	if log.Type != LogTypeError || log.Other == "" {
+		return
+	}
+	var other struct {
+		AdminInfo map[string]any `json:"admin_info"`
+	}
+	if common.UnmarshalJsonStr(log.Other, &other) != nil {
+		return
+	}
+	if content, ok := other.AdminInfo[LogAdminUpstreamContentKey].(string); ok && content != "" {
+		log.Content = content
+	}
+}
+
 // FormatAdminLogs removes root-only diagnostics while retaining operational
 // admin_info. Root callers must not pass their results through this formatter.
 func FormatAdminLogs(logs []*Log) {
 	for i := range logs {
+		restoreUpstreamContent(logs[i])
 		logs[i].Other = formatLogOtherJSON(logs[i].Other, logOtherVisibilityAdmin)
 	}
 }
@@ -142,6 +164,7 @@ func FormatAdminLogs(logs []*Log) {
 // without removing root-only diagnostics.
 func FormatRootLogs(logs []*Log) {
 	for i := range logs {
+		restoreUpstreamContent(logs[i])
 		logs[i].Other = formatLogOtherJSON(logs[i].Other, logOtherVisibilityRoot)
 	}
 }
@@ -657,6 +680,7 @@ func StreamAllLogs(ctx context.Context, filter LogFilter, role int, fn func(*Log
 			}
 			log.ChannelName = name
 		}
+		restoreUpstreamContent(log)
 		log.Other = formatLogOtherJSON(log.Other, visibility)
 		return fn(log)
 	})

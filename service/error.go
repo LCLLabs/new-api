@@ -8,14 +8,18 @@ import (
 	"io"
 	"math"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 
 	"github.com/QuantumNous/new-api/common"
 	taskdto "github.com/QuantumNous/new-api/dto"
+	"github.com/QuantumNous/new-api/i18n"
 	"github.com/QuantumNous/new-api/logger"
 	"github.com/QuantumNous/new-api/relaykit/dto"
 	"github.com/QuantumNous/new-api/relaykit/types"
+
+	"github.com/gin-gonic/gin"
 )
 
 func MidjourneyErrorWrapper(code int, desc string) *taskdto.MidjourneyResponse {
@@ -185,12 +189,42 @@ func ClientStatusCode(err *types.NewAPIError) int {
 }
 
 // MapUpstreamTaskErrorForClient applies the same client-facing status rewrite to
-// task errors that originated from upstream/channel failures.
+// task errors that originated from upstream/channel failures, and masks the
+// upstream account identity in the message.
 func MapUpstreamTaskErrorForClient(taskErr *taskdto.TaskError) {
 	if taskErr == nil {
 		return
 	}
 	taskErr.StatusCode = TaskClientStatusCode(taskErr)
+	taskErr.Message = MaskUpstreamIdentity(taskErr.Message)
+}
+
+var (
+	upstreamEmailPattern   = regexp.MustCompile(`[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}`)
+	upstreamProductPattern = regexp.MustCompile(`(?i)magpie`)
+)
+
+// MaskUpstreamIdentity masks what an upstream error tells about the accounts
+// behind a channel: email addresses and the name of the upstream account
+// manager. Clients and the error logs their users see get the masked text;
+// administrators keep the upstream text.
+func MaskUpstreamIdentity(message string) string {
+	message = upstreamEmailPattern.ReplaceAllString(message, "***")
+	return upstreamProductPattern.ReplaceAllString(message, "***")
+}
+
+// ClientErrorMessage is the message a client receives for a failed request.
+// An upstream 429 becomes the group saturation notice, since the upstream text
+// describes the channel's own accounts; any other message has the upstream
+// account identity masked.
+func ClientErrorMessage(c *gin.Context, err *types.NewAPIError, upstreamURLs ...string) string {
+	if err == nil {
+		return ""
+	}
+	if err.StatusCode == http.StatusTooManyRequests && isUpstreamFacingError(err) {
+		return i18n.T(c, i18n.MsgRelayGroupUpstreamSaturated)
+	}
+	return MaskUpstreamIdentity(err.MaskSensitiveError(upstreamURLs...))
 }
 
 // TaskClientStatusCode is the status code MapUpstreamTaskErrorForClient gives

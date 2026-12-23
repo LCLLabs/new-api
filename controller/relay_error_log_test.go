@@ -11,6 +11,8 @@ import (
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
+	"github.com/QuantumNous/new-api/dto"
+	"github.com/QuantumNous/new-api/i18n"
 	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/relaykit/types"
 	"github.com/QuantumNous/new-api/service"
@@ -273,4 +275,70 @@ func TestUserErrorLogShowsClientStatusCode(t *testing.T) {
 	if keptAdmin, ok := keptOther["admin_info"].(map[string]any); ok {
 		assert.NotContains(t, keptAdmin, "upstream_status_code")
 	}
+}
+
+func TestUserFacingErrorHidesUpstreamAccountDetails(t *testing.T) {
+	const capMessage = `usage cap reached: Claude Code (JerrodZapata806360@hotmail.com) is at 14% of its "7 days" window; raise the cap in magpie`
+	const authMessage = "Claude Code: Claude Code could not authenticate jane.doe@example.co.uk; sign in again in Magpie"
+	require.NoError(t, i18n.Init())
+	cases := []struct {
+		name       string
+		err        *types.NewAPIError
+		wantClient func(ctx *gin.Context) string
+	}{
+		{
+			name: "upstream 429 becomes the saturation notice",
+			err:  types.WithClaudeError(types.ClaudeError{Type: "rate_limit_error", Message: capMessage}, http.StatusTooManyRequests),
+			wantClient: func(ctx *gin.Context) string {
+				return i18n.T(ctx, i18n.MsgRelayGroupUpstreamSaturated)
+			},
+		},
+		{
+			name: "other upstream errors mask emails and magpie",
+			err:  types.WithOpenAIError(types.OpenAIError{Type: "api_error", Message: authMessage}, http.StatusBadGateway),
+			wantClient: func(*gin.Context) string {
+				return "Claude Code: Claude Code could not authenticate ***; sign in again in ***"
+			},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, ctx := useRelayErrorLogDatabase(t)
+			upstreamContent := fmt.Sprintf("status_code=%d, %s", tc.err.StatusCode, tc.err.Error())
+			wantClient := tc.wantClient(ctx)
+			require.NotEqual(t, i18n.MsgRelayGroupUpstreamSaturated, wantClient)
+
+			// A retried attempt with the same error keeps the upstream text.
+			retried := *tc.err
+			service.RecordPolicyFailure(ctx, 101, &retried, service.PolicyDecision{Action: "retry", Reason: "retry_status_matched", Source: "global"})
+			processChannelError(ctx, types.ChannelError{ChannelId: 101}, &retried, nil)
+			service.RecordPolicyFailure(ctx, 102, tc.err, service.PolicyDecision{Action: "stop", Reason: "attempt_budget_exhausted", Source: "global"})
+			processChannelError(ctx, types.ChannelError{ChannelId: 102}, tc.err, nil)
+
+			userLogs, _, err := model.GetUserLogs(7, model.LogFilter{}, 0, 10)
+			require.NoError(t, err)
+			require.Len(t, userLogs, 1)
+			assert.Equal(t, fmt.Sprintf("status_code=%d, %s", tc.err.StatusCode, wantClient), userLogs[0].Content)
+			assert.NotContains(t, userLogs[0].Other, upstreamContent)
+
+			adminLogs, _, err := model.GetAllLogs(model.LogFilter{}, 0, 10)
+			require.NoError(t, err)
+			model.FormatAdminLogs(adminLogs)
+			require.Len(t, adminLogs, 2)
+			for _, log := range adminLogs {
+				assert.Equal(t, upstreamContent, log.Content, "log type %d", log.Type)
+			}
+
+			clientErr := *tc.err
+			clientErr.ReplaceMessage(service.ClientErrorMessage(ctx, &clientErr))
+			assert.Equal(t, wantClient, clientErr.ToOpenAIError().Message)
+			assert.Equal(t, wantClient, clientErr.ToClaudeError().Message)
+		})
+	}
+}
+
+func TestTaskErrorForClientMasksUpstreamIdentity(t *testing.T) {
+	taskErr := &dto.TaskError{Message: "account a.b@hotmail.com is capped in magpie", StatusCode: http.StatusBadGateway}
+	service.MapUpstreamTaskErrorForClient(taskErr)
+	assert.Equal(t, "account *** is capped in ***", taskErr.Message)
 }

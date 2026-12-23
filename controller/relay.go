@@ -113,15 +113,17 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 			service.RecordFinalRelayErrorLog(c, c.GetInt("channel_id"), newAPIError, relayInfo, service.ClientStatusCode(newAPIError))
 			finalError := common.LocalLogPreview(newAPIError.Error())
 			middleware.RememberFinalRequestError(c, finalError)
+			upstreamURLs := common.UpstreamAddresses(c)
 			upstreamStatusCode := newAPIError.StatusCode
+			clientMessage := service.ClientErrorMessage(c, newAPIError, upstreamURLs...)
 			service.MapUpstreamErrorForClient(newAPIError)
 			if newAPIError.StatusCode != upstreamStatusCode {
 				logger.LogError(c, common.LogText("relay error (upstream status code: %d, client status code: %d): %s", upstreamStatusCode, newAPIError.StatusCode, finalError))
 			} else {
 				logger.LogError(c, common.LogText("relay error: %s", finalError))
 			}
+			newAPIError.ReplaceMessage(clientMessage)
 			newAPIError.SetMessage(common.MessageWithRequestId(newAPIError.Error(), requestId))
-			upstreamURLs := common.UpstreamAddresses(c)
 			if relayFormat != types.RelayFormatOpenAIRealtime && c.Writer.Written() &&
 				strings.HasPrefix(c.Writer.Header().Get("Content-Type"), "text/event-stream") {
 				writeRelayStreamError(c, relayFormat, newAPIError)
