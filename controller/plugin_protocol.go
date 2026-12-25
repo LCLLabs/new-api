@@ -1280,7 +1280,7 @@ func respondPluginProtocolError(c *gin.Context, status int, code, message string
 	middleware.RememberFinalRequestError(c, common.LocalLogPreview(message))
 	c.JSON(status, gin.H{
 		"error": gin.H{
-			"message": message,
+			"message": common.PublicErrorText(message),
 			"type":    "new_api_error",
 			"code":    code,
 		},

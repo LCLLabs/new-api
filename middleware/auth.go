@@ -594,7 +594,7 @@ func TokenAuth() func(c *gin.Context) {
 				common.SysLog(common.LogText("TokenAuth ValidateUserToken database error: %s", err.Error()))
 				abortWithOpenAiMessageKey(c, http.StatusInternalServerError, i18n.MsgDatabaseError, nil)
 			} else {
-				abortWithOpenAiMessageKey(c, http.StatusUnauthorized, tokenAuthFailureMessageKey(err), nil)
+				abortTokenAuthMessageKey(c, http.StatusUnauthorized, tokenAuthFailureMessageKey(err), nil)
 			}
 			return
 		}
@@ -605,11 +605,11 @@ func TokenAuth() func(c *gin.Context) {
 			logger.LogDebug(c, "Token has IP restrictions, checking client IP %s", clientIp)
 			ip := net.ParseIP(clientIp)
 			if ip == nil {
-				abortWithOpenAiMessageKey(c, http.StatusForbidden, i18n.MsgAuthClientIPUnresolved, nil)
+				abortTokenAuthMessageKey(c, http.StatusForbidden, i18n.MsgAuthClientIPUnresolved, nil)
 				return
 			}
 			if common.IsIpInCIDRList(ip, allowIps) == false {
-				abortWithOpenAiMessageKey(c, http.StatusForbidden, i18n.MsgAuthTokenIPNotAllowed, nil, types.ErrorCodeAccessDenied)
+				abortTokenAuthMessageKey(c, http.StatusForbidden, i18n.MsgAuthTokenIPNotAllowed, nil, types.ErrorCodeAccessDenied)
 				return
 			}
 			logger.LogDebug(c, "Client IP %s passed the token IP restrictions check", clientIp)
@@ -618,7 +618,7 @@ func TokenAuth() func(c *gin.Context) {
 		userCache, err := model.GetUserCache(token.UserId)
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			// A self-deleted account keeps its API keys; they must read as invalid.
-			abortWithOpenAiMessage(c, http.StatusUnauthorized, common.TranslateMessage(c, i18n.MsgTokenInvalid))
+			abortTokenAuthMessageKey(c, http.StatusUnauthorized, i18n.MsgTokenInvalid, nil)
 			return
 		}
 		if err != nil {
@@ -628,7 +628,7 @@ func TokenAuth() func(c *gin.Context) {
 		}
 		userEnabled := userCache.Status == common.UserStatusEnabled
 		if !userEnabled {
-			abortWithOpenAiMessageKey(c, http.StatusForbidden, i18n.MsgAuthUserBanned, nil)
+			abortTokenAuthMessageKey(c, http.StatusForbidden, i18n.MsgAuthUserBanned, nil)
 			return
 		}
 
@@ -639,13 +639,13 @@ func TokenAuth() func(c *gin.Context) {
 		if tokenGroup != "" {
 			// check common.UserUsableGroups[userGroup]
 			if _, ok := service.GetUserUsableGroups(userGroup)[tokenGroup]; !ok {
-				abortWithOpenAiMessageKey(c, http.StatusForbidden, i18n.MsgAuthTokenGroupForbidden, map[string]any{"Group": tokenGroup})
+				abortTokenAuthMessageKey(c, http.StatusForbidden, i18n.MsgAuthTokenGroupForbidden, map[string]any{"Group": tokenGroup})
 				return
 			}
 			// check group in common.GroupRatio
 			if !ratio_setting.ContainsGroupRatio(tokenGroup) {
 				if tokenGroup != "auto" {
-					abortWithOpenAiMessageKey(c, http.StatusForbidden, i18n.MsgAuthTokenGroupDeprecated, map[string]any{"Group": tokenGroup})
+					abortTokenAuthMessageKey(c, http.StatusForbidden, i18n.MsgAuthTokenGroupDeprecated, map[string]any{"Group": tokenGroup})
 					return
 				}
 			}
@@ -745,7 +745,7 @@ func SetupContextForToken(c *gin.Context, token *model.Token, parts ...string) e
 			})
 		} else {
 			c.Header("specific_channel_version", "701e3ae1dc3f7975556d354e0675168d004891c8")
-			abortWithOpenAiMessageKey(c, http.StatusForbidden, i18n.MsgAuthChannelSelectForbidden, nil)
+			abortTokenAuthMessageKey(c, http.StatusForbidden, i18n.MsgAuthChannelSelectForbidden, nil)
 			return errors.New("regular users cannot specify a channel")
 		}
 	}
