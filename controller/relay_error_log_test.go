@@ -342,3 +342,26 @@ func TestTaskErrorForClientMasksUpstreamIdentity(t *testing.T) {
 	service.MapUpstreamTaskErrorForClient(taskErr)
 	assert.Equal(t, "account *** is capped in ***", taskErr.Message)
 }
+
+func TestUserLogsShowUserAgent(t *testing.T) {
+	database, ctx := useRelayErrorLogDatabase(t)
+	previousConsumeEnabled := common.LogConsumeEnabled
+	common.LogConsumeEnabled = true
+	t.Cleanup(func() { common.LogConsumeEnabled = previousConsumeEnabled })
+	ctx.Request.Header.Set("User-Agent", "claude-cli/2.1.0 (external, cli)")
+
+	service.RecordRelayErrorLog(ctx, 0, types.NewError(errors.New("no available channel"), types.ErrorCodeGetChannelFailed, types.ErrOptionWithSkipRetry()), nil)
+	model.RecordConsumeLog(ctx, 7, model.RecordConsumeLogParams{ModelName: "claude-test", TokenName: "test-token", TokenId: 11, Group: "default"})
+
+	var stored []model.Log
+	require.NoError(t, database.Order("id").Find(&stored).Error)
+	require.Len(t, stored, 2)
+	userLogs, _, err := model.GetUserLogs(7, model.LogFilter{}, 0, 10)
+	require.NoError(t, err)
+	require.Len(t, userLogs, 2)
+	for _, log := range userLogs {
+		other, err := common.StrToMap(log.Other)
+		require.NoError(t, err)
+		assert.Equal(t, "claude-cli/2.1.0 (external, cli)", other["user_agent"], "log type %d", log.Type)
+	}
+}
