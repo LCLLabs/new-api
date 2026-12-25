@@ -461,11 +461,14 @@ export const RESPONSE_TIME_CONFIG = {
 // Coding agents offered for a channel's allowed User-Agents. Each value is a
 // substring of the User-Agent the client sends; `codex` and `kilo` are short
 // because those clients send several variants (codex_cli_rs, codex-tui,
-// codex_vscode; kilo/, Kilo-Code/).
+// codex_vscode; kilo/, Kilo-Code/). Antigravity CLI sends only the default
+// User-Agent of Google's GenAI SDK, so its value also admits any other program
+// built on that SDK.
 export const CLIENT_USER_AGENTS = [
   { name: 'Claude Code', value: 'claude-cli' },
   { name: 'Codex', value: 'codex' },
   { name: 'Gemini CLI', value: 'GeminiCLI' },
+  { name: 'Antigravity CLI', value: 'google-genai-sdk' },
   { name: 'OpenCode', value: 'opencode' },
   { name: 'Qwen Code', value: 'QwenCode' },
   { name: 'Cline', value: 'Cline' },
