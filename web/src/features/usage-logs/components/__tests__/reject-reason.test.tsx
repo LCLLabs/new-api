@@ -123,3 +123,20 @@ describe('usage log upstream status code', () => {
     expect(screen.queryByText('401')).toBeNull()
   })
 })
+
+describe('usage log request client', () => {
+  test('shows the log owner the user agent of the request', () => {
+    renderDetails(false, { user_agent: 'claude-cli/2.1.0 (external, cli)' })
+
+    expect(screen.getByText('User Agent')).toBeInTheDocument()
+    expect(
+      screen.getByText('claude-cli/2.1.0 (external, cli)')
+    ).toBeInTheDocument()
+  })
+
+  test('omits the user agent row when the request had none', () => {
+    renderDetails(false, {})
+
+    expect(screen.queryByText('User Agent')).toBeNull()
+  })
+})

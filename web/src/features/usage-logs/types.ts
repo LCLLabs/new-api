@@ -265,6 +265,7 @@ export interface LogOtherData {
   }
   // Login audit fields (type=7); visible to the log owner
   login_method?: string
+  // Client of the request: login audits, consume and error logs
   user_agent?: string
   request_path?: string
   request_conversion?: string[]

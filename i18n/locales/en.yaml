@@ -40,7 +40,7 @@ relay.shared_task_price_needs_override: "Model {{.Model}} shares its billing exp
 relay.task_price_not_configured: "Model {{.Model}} has no task price for plugin {{.Plugin}}; set a separate price for this plugin in model pricing"
 relay.task_channel_disabled: "The channel of this task has been disabled"
 relay.group_saturated: "The current group is at capacity. Please try again later, or upgrade your account for better service."
-relay.group_upstream_saturated: "The upstream service for the current group is overloaded. Please try again later."
+relay.group_upstream_saturated: "The current group is rate limited. Please try again later."
 relay.retry_get_channel_failed: "Failed to get available channel for model {{.Model}} under group {{.Group}} (retry): {{.Error}}"
 relay.retry_no_available_channel: "No available channel for model {{.Model}} under group {{.Group}} (retry)"
 relay.access_token_unsupported: "Access tokens are not supported here"
