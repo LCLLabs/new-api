@@ -22,10 +22,10 @@ func TestGetUserLogsFiltersRenamedTokenByID(t *testing.T) {
 	require.NoError(t, db.AutoMigrate(&Log{}))
 
 	logs := []Log{
-		{UserId: 4, CreatedAt: 10, Type: LogTypeConsume, TokenName: "old", TokenId: 5, ModelName: "m"},
-		{UserId: 4, CreatedAt: 20, Type: LogTypeConsume, TokenName: "new", TokenId: 5, ModelName: "m"},
-		{UserId: 4, CreatedAt: 30, Type: LogTypeConsume, TokenName: "new", TokenId: 8, ModelName: "m"},
-		{UserId: 4, CreatedAt: 40, Type: LogTypeConsume, TokenName: "old", TokenId: 0, ModelName: "m"},
+		{UserId: 4, CreatedAt: 10, Type: LogTypeConsume, TokenName: "old", TokenId: 5, ModelName: "m", Quota: 1},
+		{UserId: 4, CreatedAt: 20, Type: LogTypeConsume, TokenName: "new", TokenId: 5, ModelName: "m", Quota: 2},
+		{UserId: 4, CreatedAt: 30, Type: LogTypeConsume, TokenName: "new", TokenId: 8, ModelName: "m", Quota: 4},
+		{UserId: 4, CreatedAt: 40, Type: LogTypeConsume, TokenName: "old", TokenId: 0, ModelName: "m", Quota: 8},
 	}
 	for _, log := range logs {
 		require.NoError(t, db.Create(&log).Error)
@@ -49,4 +49,29 @@ func TestGetUserLogsFiltersRenamedTokenByID(t *testing.T) {
 		ids = append(ids, log.TokenId)
 	}
 	assert.ElementsMatch(t, []int{5, 0}, ids)
+
+	// The usage stats apply the same token filter, for the user's own stats
+	// and for administrators. Another user's log on the same token id only
+	// counts for administrators.
+	require.NoError(t, db.Create(&Log{UserId: 9, CreatedAt: 50, Type: LogTypeConsume, TokenName: "new", TokenId: 5, ModelName: "m", Quota: 16}).Error)
+	for _, tc := range []struct {
+		name      string
+		tokenID   int
+		tokenName string
+		wantUser  int
+		wantAdmin int
+	}{
+		{name: "token id wins over name", tokenID: 5, tokenName: "new", wantUser: 1 + 2, wantAdmin: 1 + 2 + 16},
+		{name: "name without id", tokenName: "old", wantUser: 1 + 8, wantAdmin: 1 + 8},
+		{name: "no token filter", wantUser: 1 + 2 + 4 + 8, wantAdmin: 1 + 2 + 4 + 8 + 16},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			userStat, err := SumUserUsedQuota(4, 0, 0, "", tc.tokenName, 0, "", tc.tokenID)
+			require.NoError(t, err)
+			assert.Equal(t, tc.wantUser, userStat.Quota)
+			adminStat, err := SumUsedQuota(LogTypeConsume, 0, 0, "", "", tc.tokenName, 0, "", tc.tokenID)
+			require.NoError(t, err)
+			assert.Equal(t, tc.wantAdmin, adminStat.Quota)
+		})
+	}
 }

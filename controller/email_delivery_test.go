@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 	"testing/synctest"
+	"time"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/i18n"
@@ -18,6 +19,7 @@ import (
 	"github.com/QuantumNous/new-api/setting/system_setting"
 	"github.com/gin-gonic/gin"
 	"github.com/glebarez/sqlite"
+	"github.com/go-redis/redis/v8"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
@@ -546,4 +548,47 @@ func TestPasswordResetUsesStoredEmailAndSingleUseToken(t *testing.T) {
 	ctx.Request = httptest.NewRequest(http.MethodPost, "/api/user/reset", strings.NewReader(`{"email":"victim+tag@example.com","token":"expired-token-value"}`))
 	ResetPassword(ctx)
 	assert.Contains(t, resp.Body.String(), `"success":false`)
+}
+
+// When the code or token cannot be stored, for example because Redis is
+// down, no mail goes out: the recipient would get a code that cannot verify.
+// The response still looks like every other accepted request.
+func TestAccountEmailsAreNotSentWhenTheCodeCannotBeStored(t *testing.T) {
+	db := setupManageUserTestDB(t)
+	const signup, reset = "unstored-new@example.org", "unstored-existing@example.org"
+	require.NoError(t, db.Create(&model.User{Username: "unstored", Email: reset, AffCode: "unst", Status: common.UserStatusEnabled}).Error)
+	register, password := common.RegisterEnabled, common.PasswordRegisterEnabled
+	verification, login := common.EmailVerificationEnabled, common.PasswordLoginEnabled
+	previousRedis, previousRDB := common.RedisEnabled, common.RDB
+	common.RegisterEnabled, common.PasswordRegisterEnabled = true, true
+	common.EmailVerificationEnabled, common.PasswordLoginEnabled = true, true
+	unreachable := redis.NewClient(&redis.Options{Addr: "127.0.0.1:1", DialTimeout: 100 * time.Millisecond, MaxRetries: -1})
+	common.RedisEnabled, common.RDB = true, unreachable
+	t.Cleanup(func() {
+		common.RegisterEnabled, common.PasswordRegisterEnabled = register, password
+		common.EmailVerificationEnabled, common.PasswordLoginEnabled = verification, login
+		common.RedisEnabled, common.RDB = previousRedis, previousRDB
+		_ = unreachable.Close()
+	})
+	configureEmailDelivery(t, map[string]string{"EmailProvider": "resend", "ResendApiKey": "test-key", "ResendFrom": "sender@example.org"})
+	sent := 0
+	http.DefaultTransport = emailHTTPTransport(func(*http.Request) (*http.Response, error) {
+		sent++
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"id":"sent"}`))}, nil
+	})
+	engine := gin.New()
+	engine.GET("/api/verification", SendEmailVerification)
+	engine.GET("/api/reset_password", SendPasswordResetEmail)
+
+	for _, path := range []string{"/api/verification?email=" + signup, "/api/reset_password?email=" + reset} {
+		t.Run(path, func(t *testing.T) {
+			sent = 0
+			rec := httptest.NewRecorder()
+			engine.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+			require.NoError(t, WaitForAccountEmails(t.Context()))
+			assert.Equal(t, http.StatusOK, rec.Code)
+			assert.JSONEq(t, `{"success":true,"message":""}`, rec.Body.String())
+			assert.Zero(t, sent)
+		})
+	}
 }
