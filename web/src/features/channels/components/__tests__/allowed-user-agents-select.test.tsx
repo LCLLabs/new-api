@@ -52,6 +52,18 @@ describe('allowed User-Agents select', () => {
     expect(savedValues()).toEqual(['claude-cli'])
   })
 
+  test('picking Antigravity CLI saves the GenAI SDK User-Agent it sends', async () => {
+    const user = userEvent.setup()
+    render(<Fixture />)
+
+    await user.click(screen.getByRole('combobox'))
+    await user.click(
+      await screen.findByRole('option', { name: /Antigravity CLI/ })
+    )
+
+    expect(savedValues()).toEqual(['google-genai-sdk'])
+  })
+
   test('searching by client name finds the client and offers adding last', async () => {
     const user = userEvent.setup()
     render(<Fixture />)
