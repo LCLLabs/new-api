@@ -14,6 +14,7 @@ import (
 	"github.com/QuantumNous/new-api/dto"
 	"github.com/QuantumNous/new-api/i18n"
 	"github.com/QuantumNous/new-api/model"
+	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/relaykit/types"
 	"github.com/QuantumNous/new-api/service"
 
@@ -363,5 +364,95 @@ func TestUserLogsShowUserAgent(t *testing.T) {
 		other, err := common.StrToMap(log.Other)
 		require.NoError(t, err)
 		assert.Equal(t, "claude-cli/2.1.0 (external, cli)", other["user_agent"], "log type %d", log.Type)
+	}
+}
+
+// With error logs off, only a stream the upstream ended without output is
+// logged, marked empty_failure, so a refunded request still leaves a row. The
+// retried/final split from the branch still applies to it.
+func TestEmptyStreamFailureIsLoggedWithErrorLogsOff(t *testing.T) {
+	database, ctx := useRelayErrorLogDatabase(t)
+	constant.ErrorLogEnabled = false
+	emptyStream := &relaycommon.RelayInfo{StreamStatus: relaycommon.NewStreamStatus()}
+	emptyStream.StreamStatus.MarkNoEvent("", 0)
+	require.True(t, emptyStream.StreamStatus.EndedWithoutEvent())
+	upstreamErr := func(message string) *types.NewAPIError {
+		return types.NewOpenAIError(errors.New(message), types.ErrorCodeBadResponseStatusCode, http.StatusBadGateway)
+	}
+
+	service.RecordRelayErrorLog(ctx, 101, upstreamErr("ordinary failure"), nil)
+	service.RecordPolicyFailure(ctx, 102, upstreamErr("empty retried"), service.PolicyDecision{Action: "retry", Reason: "retry_status_matched", Source: "global"})
+	service.RecordRelayErrorLog(ctx, 102, upstreamErr("empty retried"), emptyStream)
+	service.RecordPolicyFailure(ctx, 103, upstreamErr("empty final"), service.PolicyDecision{Action: "stop", Reason: "retry_exhausted", Source: "system"})
+	service.RecordRelayErrorLog(ctx, 103, upstreamErr("empty final"), emptyStream)
+
+	var stored []model.Log
+	require.NoError(t, database.Order("id").Find(&stored).Error)
+	require.Len(t, stored, 2, "the ordinary failure is not logged with error logs off")
+	assert.Equal(t, []int{model.LogTypeRetryError, model.LogTypeError}, []int{stored[0].Type, stored[1].Type})
+	assert.Equal(t, []int{102, 103}, []int{stored[0].ChannelId, stored[1].ChannelId})
+
+	userLogs, _, err := model.GetUserLogs(7, model.LogFilter{}, 0, 10)
+	require.NoError(t, err)
+	require.Len(t, userLogs, 1)
+	userOther, err := common.StrToMap(userLogs[0].Other)
+	require.NoError(t, err)
+	assert.Equal(t, true, userOther["empty_failure"])
+	assert.Equal(t, float64(http.StatusBadGateway), userOther["status_code"])
+}
+
+// respondTaskError answers with a public copy: a 429 becomes the saturation
+// notice, upstream identities are masked, network diagnostics become the
+// generic text and the client status mapping applies. The caller's error and
+// the [REQ-RES] reason keep the upstream text.
+func TestRespondTaskErrorAnswersWithAPublicCopy(t *testing.T) {
+	require.NoError(t, i18n.Init())
+	gin.SetMode(gin.TestMode)
+	cases := []struct {
+		name        string
+		taskErr     dto.TaskError
+		wantStatus  int
+		wantMessage func(*gin.Context) string
+	}{
+		{
+			name:        "429 becomes the saturation notice",
+			taskErr:     dto.TaskError{Code: "rate_limited", Message: "cap reached for a.b@hotmail.com", StatusCode: http.StatusTooManyRequests},
+			wantStatus:  service.TaskClientStatusCode(&dto.TaskError{StatusCode: http.StatusTooManyRequests}),
+			wantMessage: func(c *gin.Context) string { return i18n.T(c, i18n.MsgRelayGroupUpstreamSaturated) },
+		},
+		{
+			name:        "upstream identity is masked",
+			taskErr:     dto.TaskError{Code: "upstream_error", Message: "account a.b@hotmail.com is capped in magpie", StatusCode: http.StatusBadGateway},
+			wantStatus:  service.TaskClientStatusCode(&dto.TaskError{StatusCode: http.StatusBadGateway}),
+			wantMessage: func(*gin.Context) string { return "account *** is capped in ***" },
+		},
+		{
+			name:        "network diagnostics become the generic text",
+			taskErr:     dto.TaskError{Code: "do_request_failed", Message: "dial tcp: lookup route.private.example: no such host", StatusCode: http.StatusInternalServerError},
+			wantStatus:  service.TaskClientStatusCode(&dto.TaskError{StatusCode: http.StatusInternalServerError}),
+			wantMessage: func(*gin.Context) string { return common.PublicErrorText("dial tcp: lookup x: no such host") },
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			recorder := httptest.NewRecorder()
+			ctx, _ := gin.CreateTestContext(recorder)
+			ctx.Request = httptest.NewRequest(http.MethodPost, "/v1/video/generations", nil)
+			original := tc.taskErr
+			taskErr := tc.taskErr
+
+			respondTaskError(ctx, &taskErr)
+
+			assert.Equal(t, original, taskErr, "the caller's error is not changed")
+			assert.Equal(t, tc.wantStatus, recorder.Code)
+			var body dto.TaskError
+			require.NoError(t, common.Unmarshal(recorder.Body.Bytes(), &body))
+			assert.Equal(t, tc.wantMessage(ctx), body.Message)
+			assert.Equal(t, original.Code, body.Code)
+			assert.NotContains(t, recorder.Body.String(), "hotmail.com")
+			assert.NotContains(t, recorder.Body.String(), "route.private.example")
+			finalErr, _ := ctx.Get("final_request_error")
+			assert.Equal(t, common.LocalLogPreview(original.Message), finalErr)
+		})
 	}
 }

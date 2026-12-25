@@ -7,15 +7,18 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/i18n"
 	"github.com/QuantumNous/new-api/model"
+	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/relaykit/dto"
 	"github.com/QuantumNous/new-api/relaykit/types"
 	"github.com/QuantumNous/new-api/setting/system_setting"
 
+	"github.com/bytedance/gopkg/util/gopool"
 	"github.com/glebarez/sqlite"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -209,6 +212,75 @@ func TestNotifyUserSendsThroughEverySelectedMethod(t *testing.T) {
 			}
 			assert.Equal(t, tc.wantWebhook, webhookCalls)
 			assert.Equal(t, tc.wantWeCom, weComTexts)
+		})
+	}
+}
+
+// A low-balance reminder that could not go out releases the reminder mark so
+// the next charge tries again. One stopped by the notification limit keeps
+// the mark, or every later charge would retry and count against the limit.
+func TestFailedQuotaReminderReleasesItsMarkUnlessLimited(t *testing.T) {
+	previousRedis, previousLimit, previousDuration := common.RedisEnabled, constant.NotifyLimitCount, constant.NotificationLimitDurationMinute
+	previousEnabled, previousThreshold := common.QuotaRemindEnabled, common.QuotaRemindThreshold
+	previousClient, previousWorker, previousDB := httpClient, system_setting.WorkerUrl, model.DB
+	fetch := system_setting.GetFetchSetting()
+	previousFetch := *fetch
+	t.Cleanup(func() {
+		common.RedisEnabled, constant.NotifyLimitCount, constant.NotificationLimitDurationMinute = previousRedis, previousLimit, previousDuration
+		common.QuotaRemindEnabled, common.QuotaRemindThreshold = previousEnabled, previousThreshold
+		httpClient, system_setting.WorkerUrl, model.DB = previousClient, previousWorker, previousDB
+		*fetch = previousFetch
+	})
+	common.RedisEnabled, constant.NotificationLimitDurationMinute = false, 10
+	common.QuotaRemindEnabled, common.QuotaRemindThreshold = true, 1000
+	database, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	require.NoError(t, err)
+	require.NoError(t, database.AutoMigrate(&model.User{}))
+	model.DB = database
+
+	webhookCalls := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		webhookCalls++
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	defer server.Close()
+	httpClient, system_setting.WorkerUrl = server.Client(), ""
+	fetch.EnableSSRFProtection = false
+	// The in-memory limiter starts a long-lived pool worker on first use; start
+	// it now so waiting for the reminder's worker below is exact.
+	cleanupOnce.Do(startCleanupTask)
+
+	for i, tc := range []struct {
+		name        string
+		limit       int
+		wantCalls   int
+		wantRemarks bool // whether the mark was released for the next drop
+	}{
+		{name: "delivery failure releases the mark", limit: 10, wantCalls: 2, wantRemarks: true},
+		{name: "notification limit keeps the mark", limit: 0, wantCalls: 0, wantRemarks: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			constant.NotifyLimitCount = tc.limit
+			webhookCalls = 0
+			userId := 920000 + i
+			require.NoError(t, database.Create(&model.User{Id: userId, Username: fmt.Sprintf("reminder-%d", i), AffCode: fmt.Sprintf("reminder-%d", i), Quota: 500}).Error)
+			require.NoError(t, model.ClearWalletQuotaReminder(userId))
+			notifyLimitStore.Delete(fmt.Sprintf("%d:%s", userId, dto.NotifyTypeQuotaExceed))
+			relayInfo := &relaycommon.RelayInfo{UserId: userId, UserSetting: dto.UserSetting{
+				NotifyTypes: []string{dto.NotifyTypeWebhook}, WebhookUrl: server.URL + "/webhook",
+			}}
+
+			for range 2 {
+				// Other tests may leave long-lived pool workers; wait for this one only.
+				idle := gopool.WorkerCount()
+				checkAndSendQuotaNotify(relayInfo)
+				require.Eventually(t, func() bool { return gopool.WorkerCount() <= idle }, 5*time.Second, 10*time.Millisecond)
+			}
+
+			assert.Equal(t, tc.wantCalls, webhookCalls)
+			released, err := model.ClaimWalletQuotaReminder(userId, true)
+			require.NoError(t, err)
+			assert.Equal(t, tc.wantRemarks, released)
 		})
 	}
 }

@@ -126,6 +126,7 @@ export interface ChannelSettings {
   tls_insecure_skip_verify?: boolean
   /** User-Agent substrings the channel accepts; empty accepts every client. */
   allowed_user_agents?: string[]
+  no_charge_empty_failure?: boolean
 }
 
 export interface ChannelOtherSettings {

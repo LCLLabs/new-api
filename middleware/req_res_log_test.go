@@ -204,6 +204,37 @@ func TestRelayReqResLogKeepsEnglishWhenResponseIsTranslated(t *testing.T) {
 	assert.Equal(t, "Token expired", record["error"])
 }
 
+// TokenAuth failures go through abortTokenAuthMessageKey: the client gets
+// the request language, [REQ-RES] keeps the English text.
+func TestTokenAuthAbortKeepsEnglishInReqResLog(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	require.NoError(t, i18n.Init())
+	previousWriter := gin.DefaultWriter
+	var output bytes.Buffer
+	gin.DefaultWriter = &output
+	t.Cleanup(func() { gin.DefaultWriter = previousWriter })
+
+	router := gin.New()
+	SetUpLogger(router)
+	router.POST("/v1/messages", RouteTag("relay"), func(c *gin.Context) {
+		abortTokenAuthMessageKey(c, http.StatusForbidden, i18n.MsgAuthTokenGroupForbidden, map[string]any{"Group": "vip"})
+	})
+	req := httptest.NewRequest(http.MethodPost, "/v1/messages", nil)
+	req.Header.Set("Accept-Language", "zh-CN")
+	recorder := httptest.NewRecorder()
+	router.ServeHTTP(recorder, req)
+
+	assert.Equal(t, http.StatusForbidden, recorder.Code)
+	assert.Contains(t, recorder.Body.String(), i18n.Translate("zh-CN", i18n.MsgAuthTokenGroupForbidden, map[string]any{"Group": "vip"}))
+	line, ok := reqResLine(output.String())
+	require.True(t, ok)
+	var record map[string]any
+	require.NoError(t, json.Unmarshal([]byte(line), &record))
+	assert.Equal(t, "403", record["status"])
+	assert.Equal(t, i18n.Translate("en", i18n.MsgAuthTokenGroupForbidden, map[string]any{"Group": "vip"}), record["error"])
+	assert.NotEqual(t, record["error"], i18n.Translate("zh-CN", i18n.MsgAuthTokenGroupForbidden, map[string]any{"Group": "vip"}))
+}
+
 func TestRelayReqResLogFillsIdentityFromContextWithoutConsumeLog(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	previousWriter := gin.DefaultWriter

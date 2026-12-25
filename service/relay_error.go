@@ -113,7 +113,8 @@ func UseClientStatusInErrorLogs(c *gin.Context) {
 }
 
 // RecordRelayErrorLog writes the error log of a failed relay request when
-// error logs are on. channelId is 0 for a request that reached no channel.
+// error logs are on, and always for a stream the upstream ended without
+// output. channelId is 0 for a request that reached no channel.
 // An attempt that is retried is logged as model.LogTypeRetryError, which only
 // administrators see.
 func RecordRelayErrorLog(c *gin.Context, channelId int, err *types.NewAPIError, relayInfo *relaycommon.RelayInfo) {
@@ -152,7 +153,10 @@ func RecordFinalRelayErrorLog(c *gin.Context, channelId int, err *types.NewAPIEr
 // its user sees, shows clientStatusCode; a retried attempt, which only
 // administrators see, shows the upstream status code.
 func recordRelayErrorLog(c *gin.Context, logType int, channelId int, err *types.NewAPIError, relayInfo *relaycommon.RelayInfo, clientStatusCode int) {
-	if !constant.ErrorLogEnabled || !types.IsRecordErrorLog(err) {
+	// A stream the upstream ended without output leaves no consume log once
+	// it is refunded, so it is logged even with error logs off.
+	emptyFailure := relayInfo != nil && relayInfo.StreamStatus.EndedWithoutEvent()
+	if (!constant.ErrorLogEnabled && !emptyFailure) || !types.IsRecordErrorLog(err) {
 		return
 	}
 	state := relayErrorLogs(c)
@@ -172,6 +176,9 @@ func recordRelayErrorLog(c *gin.Context, logType int, channelId int, err *types.
 	}
 	other.SetPublic("error_type", err.GetErrorType())
 	other.SetPublic("error_code", err.GetErrorCode())
+	if emptyFailure {
+		other.SetPublic("empty_failure", true)
+	}
 	AppendRelayLogAdminInfo(c, relayInfo, other)
 	appendRequestPluginRecord(relayInfo, other)
 	AppendResponseModelLogInfo(relayInfo, other)

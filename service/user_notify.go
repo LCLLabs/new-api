@@ -80,6 +80,8 @@ func notifyAdmins(notifyType string, limited bool, receives func(role int, setti
 	return sentCount
 }
 
+var errNotificationLimitExceeded = errors.New("notification limit exceeded")
+
 // NotifyUser sends one notice as sendNotify does, within the user's limit for
 // its type. It counts once however many methods it uses.
 func NotifyUser(userId int, userEmail string, userSetting dto.UserSetting, notifyType string, render func(method string) dto.Notify) error {
@@ -90,7 +92,7 @@ func NotifyUser(userId int, userEmail string, userSetting dto.UserSetting, notif
 		return err
 	}
 	if !canSend {
-		return fmt.Errorf("notification limit exceeded for user %d with type %s", userId, notifyType)
+		return fmt.Errorf("%w for user %d with type %s", errNotificationLimitExceeded, userId, notifyType)
 	}
 	return sendNotify(userId, userEmail, userSetting, notifyType, render)
 }
