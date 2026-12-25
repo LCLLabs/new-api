@@ -309,6 +309,14 @@ func RecordTopupLog(userId int, content *common.Message, callerIp string, paymen
 	}
 }
 
+// setRequestClient records which client software sent the request, visible
+// to the log owner.
+func setRequestClient(c *gin.Context, other *LogOther) {
+	if userAgent := common.ClientUserAgent(c); userAgent != "" {
+		other.SetPublic("user_agent", userAgent)
+	}
+}
+
 // RecordErrorLog writes an error log row; logType is LogTypeError or
 // LogTypeRetryError.
 func RecordErrorLog(c *gin.Context, logType int, userId int, channelId int, modelName string, tokenName string, content string, tokenId int, useTimeSeconds int,
@@ -317,6 +325,7 @@ func RecordErrorLog(c *gin.Context, logType int, userId int, channelId int, mode
 	username := c.GetString("username")
 	requestId := c.GetString(common.RequestIdKey)
 	upstreamRequestId := c.GetString(common.UpstreamRequestIdKey)
+	setRequestClient(c, other)
 	otherStr := other.JSONString()
 	// 判断是否需要记录 IP
 	needRecordIp := false
@@ -386,7 +395,11 @@ func RecordConsumeLog(c *gin.Context, userId int, params RecordConsumeLogParams)
 	upstreamRequestId := c.GetString(common.UpstreamRequestIdKey)
 	createdAt := common.GetTimestamp()
 	other := params.Other
+	if other == nil {
+		other = NewLogOther()
+	}
 	content := other.setContent(params.Content)
+	setRequestClient(c, other)
 	otherStr := other.JSONString()
 	// 判断是否需要记录 IP
 	needRecordIp := false
