@@ -18,6 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { createSectionRegistry } from '../utils/section-registry'
 import { ChannelHealthSection } from './channel-health-section'
+import { ClientUserAgentsSection } from './client-user-agents-section'
 import type { RequestPolicySettings } from './defaults'
 import { DistillSection } from './distill-section'
 import { RoutingPolicySection } from './routing-section'
@@ -46,6 +47,15 @@ const POLICY_SECTIONS = [
     titleKey: 'Channel health',
     build: (settings: RequestPolicySettings) => (
       <ChannelHealthSection defaultValues={settings} />
+    ),
+  },
+  {
+    id: 'clients',
+    titleKey: 'Client User-Agents',
+    build: (settings: RequestPolicySettings) => (
+      <ClientUserAgentsSection
+        value={settings['client_user_agent_setting.clients']}
+      />
     ),
   },
 ] as const

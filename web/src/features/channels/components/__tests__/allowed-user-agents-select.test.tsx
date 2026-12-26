@@ -21,15 +21,21 @@ import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { describe, expect, test } from 'vitest'
 
+import type { ClientUserAgent } from '../../types'
 import { AllowedUserAgentsSelect } from '../allowed-user-agents-select'
 
-function Fixture(props: { initial?: string[]; disabled?: boolean }) {
+function Fixture(props: {
+  initial?: string[]
+  customClients?: ClientUserAgent[]
+  disabled?: boolean
+}) {
   const [value, setValue] = useState(props.initial ?? [])
   return (
     <>
       <AllowedUserAgentsSelect
         value={value}
         onChange={setValue}
+        customClients={props.customClients}
         disabled={props.disabled}
       />
       <output aria-label='Saved values'>{JSON.stringify(value)}</output>
@@ -62,6 +68,58 @@ describe('allowed User-Agents select', () => {
     )
 
     expect(savedValues()).toEqual(['google-genai-sdk'])
+  })
+
+  test('picking Antigravity saves the name its app User-Agent carries', async () => {
+    const user = userEvent.setup()
+    render(<Fixture />)
+
+    await user.click(screen.getByRole('combobox'))
+    await user.click(
+      await screen.findByRole('option', { name: 'Antigravity (antigravity)' })
+    )
+
+    expect(savedValues()).toEqual(['antigravity'])
+  })
+
+  test('a client added in system settings can be picked and saves its value', async () => {
+    const user = userEvent.setup()
+    render(
+      <Fixture customClients={[{ name: 'Team bot', value: 'team-bot/' }]} />
+    )
+
+    await user.click(screen.getByRole('combobox'))
+    await user.click(
+      await screen.findByRole('option', { name: 'Team bot (team-bot/)' })
+    )
+
+    expect(savedValues()).toEqual(['team-bot/'])
+  })
+
+  test('a typed custom client name is saved as its User-Agent value', async () => {
+    const user = userEvent.setup()
+    render(
+      <Fixture customClients={[{ name: 'Team bot', value: 'team-bot/' }]} />
+    )
+
+    await user.type(screen.getByRole('combobox'), 'team bot,')
+
+    expect(savedValues()).toEqual(['team-bot/'])
+  })
+
+  test('a custom client with a built-in value is listed once', async () => {
+    const user = userEvent.setup()
+    render(
+      <Fixture customClients={[{ name: 'My Claude', value: 'Claude-CLI' }]} />
+    )
+
+    await user.type(screen.getByRole('combobox'), 'claude')
+
+    const options = await screen.findAllByRole('option')
+    expect(options.map((option) => option.textContent)).not.toContain(
+      'My Claude (Claude-CLI)'
+    )
+    expect(options[0]).toHaveTextContent('Claude Code (claude-cli)')
   })
 
   test('searching by client name finds the client and offers adding last', async () => {

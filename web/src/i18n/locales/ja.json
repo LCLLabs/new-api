@@ -7922,6 +7922,22 @@
     "Allowed User-Agents": "許可する User-Agent",
     "Only for {{clients}}": "{{clients}} 専用",
     "Select clients or add a custom User-Agent": "クライアントを選択、またはカスタム User-Agent を追加",
-    "Only requests whose User-Agent contains one of these values (case-insensitive) can use this channel. Leave empty to accept every client.": "User-Agent にこれらの値のいずれかを含む（大文字と小文字を区別しない）リクエストのみがこのチャネルを使用できます。空欄の場合はすべてのクライアントを受け付けます。"
+    "Only requests whose User-Agent contains one of these values (case-insensitive) can use this channel. Leave empty to accept every client.": "User-Agent にこれらの値のいずれかを含む（大文字と小文字を区別しない）リクエストのみがこのチャネルを使用できます。空欄の場合はすべてのクライアントを受け付けます。",
+    "Client User-Agents": "クライアント User-Agent",
+    "Clients added here appear in every channel's Allowed User-Agents list next to the built-in ones. A channel keeps the values it saved, so editing this list does not change saved channels.": "ここで追加したクライアントは、組み込みのクライアントと一緒に各チャネルの「許可する User-Agent」リストに表示されます。チャネルには選択時の値が保存されるため、このリストを変更しても保存済みのチャネルは変わりません。",
+    "No clients added yet": "クライアントはまだ追加されていません",
+    "Client name": "クライアント名",
+    "User-Agent value": "User-Agent の値",
+    "Delete client": "クライアントを削除",
+    "Add client": "クライアントを追加",
+    "Save clients": "クライアントを保存",
+    "Enter a client name": "クライアント名を入力してください",
+    "Enter a User-Agent value": "User-Agent の値を入力してください",
+    "This User-Agent value is already listed": "この User-Agent の値はすでにリストにあります",
+    "Invalid client User-Agent list: {{error}}": "クライアント User-Agent リストの形式が無効です：{{error}}",
+    "At most {{count}} client User-Agents can be saved": "保存できるクライアント User-Agent は最大 {{count}} 件です",
+    "Each client needs a name and a User-Agent value": "各クライアントに名前と User-Agent の値が必要です",
+    "A client name or User-Agent value is longer than {{count}} characters": "クライアント名または User-Agent の値が {{count}} 文字を超えています",
+    "The User-Agent value {{value}} is listed more than once": "User-Agent の値 {{value}} がリスト内で重複しています"
   }
 }

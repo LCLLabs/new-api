@@ -342,4 +342,80 @@ describe('request policy settings', () => {
     )
     expect(api.put).not.toHaveBeenCalled()
   })
+
+  describe('client User-Agents', () => {
+    it('adding a client saves the trimmed list next to the saved clients', async () => {
+      settings['client_user_agent_setting.clients'] = JSON.stringify([
+        { name: 'Antigravity', value: 'antigravity/' },
+      ])
+      await renderPolicies('/system-settings/request-policies/clients')
+
+      expect(
+        await screen.findByDisplayValue('antigravity/')
+      ).toBeInTheDocument()
+      await userEvent.click(screen.getByRole('button', { name: 'Add client' }))
+      const names = screen.getAllByRole('textbox', { name: 'Client name' })
+      const values = screen.getAllByRole('textbox', {
+        name: 'User-Agent value',
+      })
+      await userEvent.type(names[1], ' Team bot ')
+      await userEvent.type(values[1], 'team-bot/')
+      await userEvent.click(screen.getByRole('button', { name: 'Save clients' }))
+
+      await waitFor(() =>
+        expect(api.put).toHaveBeenCalledExactlyOnceWith('/api/option/', {
+          key: 'client_user_agent_setting.clients',
+          value: JSON.stringify([
+            { name: 'Antigravity', value: 'antigravity/' },
+            { name: 'Team bot', value: 'team-bot/' },
+          ]),
+        })
+      )
+    })
+
+    it('a repeated User-Agent value shows validation and does not save', async () => {
+      settings['client_user_agent_setting.clients'] = JSON.stringify([
+        { name: 'Antigravity', value: 'antigravity/' },
+      ])
+      await renderPolicies('/system-settings/request-policies/clients')
+
+      await screen.findByDisplayValue('antigravity/')
+      await userEvent.click(screen.getByRole('button', { name: 'Add client' }))
+      await userEvent.type(
+        screen.getAllByRole('textbox', { name: 'Client name' })[1],
+        'Copy'
+      )
+      await userEvent.type(
+        screen.getAllByRole('textbox', { name: 'User-Agent value' })[1],
+        'Antigravity/'
+      )
+      await userEvent.click(screen.getByRole('button', { name: 'Save clients' }))
+
+      expect(
+        await screen.findByText('This User-Agent value is already listed')
+      ).toBeVisible()
+      expect(api.put).not.toHaveBeenCalled()
+    })
+
+    it('deleting the last client saves an empty list', async () => {
+      settings['client_user_agent_setting.clients'] = JSON.stringify([
+        { name: 'Antigravity', value: 'antigravity/' },
+      ])
+      await renderPolicies('/system-settings/request-policies/clients')
+
+      await screen.findByDisplayValue('antigravity/')
+      await userEvent.click(
+        screen.getByRole('button', { name: 'Delete client' })
+      )
+      expect(screen.getByText('No clients added yet')).toBeVisible()
+      await userEvent.click(screen.getByRole('button', { name: 'Save clients' }))
+
+      await waitFor(() =>
+        expect(api.put).toHaveBeenCalledExactlyOnceWith('/api/option/', {
+          key: 'client_user_agent_setting.clients',
+          value: '[]',
+        })
+      )
+    })
+  })
 })

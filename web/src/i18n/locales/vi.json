@@ -7922,6 +7922,22 @@
     "Allowed User-Agents": "User-Agent được phép",
     "Only for {{clients}}": "Chỉ dành cho {{clients}}",
     "Select clients or add a custom User-Agent": "Chọn client hoặc thêm User-Agent tùy chỉnh",
-    "Only requests whose User-Agent contains one of these values (case-insensitive) can use this channel. Leave empty to accept every client.": "Chỉ các yêu cầu có User-Agent chứa một trong các giá trị này (không phân biệt hoa thường) mới được dùng kênh này. Để trống để chấp nhận mọi client."
+    "Only requests whose User-Agent contains one of these values (case-insensitive) can use this channel. Leave empty to accept every client.": "Chỉ các yêu cầu có User-Agent chứa một trong các giá trị này (không phân biệt hoa thường) mới được dùng kênh này. Để trống để chấp nhận mọi client.",
+    "Client User-Agents": "User-Agent của client",
+    "Clients added here appear in every channel's Allowed User-Agents list next to the built-in ones. A channel keeps the values it saved, so editing this list does not change saved channels.": "Các client thêm ở đây sẽ xuất hiện trong danh sách User-Agent được phép của mọi kênh, bên cạnh các client tích hợp sẵn. Kênh giữ giá trị đã lưu, nên sửa danh sách này không làm thay đổi các kênh đã lưu.",
+    "No clients added yet": "Chưa thêm client nào",
+    "Client name": "Tên client",
+    "User-Agent value": "Giá trị User-Agent",
+    "Delete client": "Xóa client",
+    "Add client": "Thêm client",
+    "Save clients": "Lưu client",
+    "Enter a client name": "Nhập tên client",
+    "Enter a User-Agent value": "Nhập giá trị User-Agent",
+    "This User-Agent value is already listed": "Giá trị User-Agent này đã có trong danh sách",
+    "Invalid client User-Agent list: {{error}}": "Danh sách User-Agent của client không hợp lệ: {{error}}",
+    "At most {{count}} client User-Agents can be saved": "Chỉ có thể lưu tối đa {{count}} User-Agent của client",
+    "Each client needs a name and a User-Agent value": "Mỗi client cần có tên và giá trị User-Agent",
+    "A client name or User-Agent value is longer than {{count}} characters": "Tên client hoặc giá trị User-Agent dài hơn {{count}} ký tự",
+    "The User-Agent value {{value}} is listed more than once": "Giá trị User-Agent {{value}} xuất hiện nhiều lần trong danh sách"
   }
 }

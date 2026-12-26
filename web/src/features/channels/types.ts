@@ -129,6 +129,13 @@ export interface ChannelSettings {
   no_charge_empty_failure?: boolean
 }
 
+/** A client the administrator added for channels' allowed User-Agents. */
+export interface ClientUserAgent {
+  name: string
+  /** Substring of the User-Agent the client sends. */
+  value: string
+}
+
 export interface ChannelOtherSettings {
   azure_responses_version?: string
   vertex_key_type?: 'json' | 'api_key'

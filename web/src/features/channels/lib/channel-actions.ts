@@ -53,6 +53,8 @@ export const channelsQueryKeys = {
   all: ['channels'] as const,
   defaultBaseURLs: () =>
     [...channelsQueryKeys.all, 'default_base_urls'] as const,
+  clientUserAgents: () =>
+    [...channelsQueryKeys.all, 'client_user_agents'] as const,
   lists: () => [...channelsQueryKeys.all, 'list'] as const,
   list: (params: Record<string, unknown>) =>
     [...channelsQueryKeys.lists(), params] as const,
