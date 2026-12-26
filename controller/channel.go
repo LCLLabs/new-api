@@ -24,6 +24,7 @@ import (
 	"github.com/QuantumNous/new-api/relaykit/dto"
 	"github.com/QuantumNous/new-api/service"
 	"github.com/QuantumNous/new-api/service/authz"
+	"github.com/QuantumNous/new-api/setting/operation_setting"
 	"github.com/QuantumNous/new-api/setting/request_plugin_setting"
 
 	"github.com/gin-gonic/gin"
@@ -219,6 +220,12 @@ func GetChannelDefaultBaseURLs(c *gin.Context) {
 		}
 	}
 	common.ApiSuccess(c, baseURLs)
+}
+
+// GetClientUserAgents lists the administrator's own clients, offered next to
+// the built-in ones for a channel's allowed User-Agents.
+func GetClientUserAgents(c *gin.Context) {
+	common.ApiSuccess(c, operation_setting.GetClientUserAgents())
 }
 
 func GetAllChannels(c *gin.Context) {

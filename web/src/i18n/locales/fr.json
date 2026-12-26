@@ -7922,6 +7922,22 @@
     "Allowed User-Agents": "User-Agents autorisés",
     "Only for {{clients}}": "Réservé à {{clients}}",
     "Select clients or add a custom User-Agent": "Sélectionnez des clients ou ajoutez un User-Agent personnalisé",
-    "Only requests whose User-Agent contains one of these values (case-insensitive) can use this channel. Leave empty to accept every client.": "Seules les requêtes dont le User-Agent contient l'une de ces valeurs (sans distinction de casse) peuvent utiliser ce canal. Laissez vide pour accepter tous les clients."
+    "Only requests whose User-Agent contains one of these values (case-insensitive) can use this channel. Leave empty to accept every client.": "Seules les requêtes dont le User-Agent contient l'une de ces valeurs (sans distinction de casse) peuvent utiliser ce canal. Laissez vide pour accepter tous les clients.",
+    "Client User-Agents": "User-Agents des clients",
+    "Clients added here appear in every channel's Allowed User-Agents list next to the built-in ones. A channel keeps the values it saved, so editing this list does not change saved channels.": "Les clients ajoutés ici apparaissent dans la liste User-Agents autorisés de chaque canal, à côté des clients intégrés. Un canal conserve les valeurs enregistrées : modifier cette liste ne change pas les canaux déjà enregistrés.",
+    "No clients added yet": "Aucun client ajouté",
+    "Client name": "Nom du client",
+    "User-Agent value": "Valeur User-Agent",
+    "Delete client": "Supprimer le client",
+    "Add client": "Ajouter un client",
+    "Save clients": "Enregistrer les clients",
+    "Enter a client name": "Saisissez un nom de client",
+    "Enter a User-Agent value": "Saisissez une valeur User-Agent",
+    "This User-Agent value is already listed": "Cette valeur User-Agent figure déjà dans la liste",
+    "Invalid client User-Agent list: {{error}}": "Liste de User-Agents clients invalide : {{error}}",
+    "At most {{count}} client User-Agents can be saved": "Vous pouvez enregistrer au plus {{count}} User-Agents clients",
+    "Each client needs a name and a User-Agent value": "Chaque client doit avoir un nom et une valeur User-Agent",
+    "A client name or User-Agent value is longer than {{count}} characters": "Un nom de client ou une valeur User-Agent dépasse {{count}} caractères",
+    "The User-Agent value {{value}} is listed more than once": "La valeur User-Agent {{value}} figure plusieurs fois dans la liste"
   }
 }

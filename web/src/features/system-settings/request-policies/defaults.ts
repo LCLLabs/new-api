@@ -38,8 +38,12 @@ export type HealthSettings = {
     | 'auto_ban_only'
     | 'passive_recovery'
 }
+export type ClientUserAgentSettings = {
+  'client_user_agent_setting.clients': string
+}
 export type RequestPolicySettings = RetrySettings &
   HealthSettings &
+  ClientUserAgentSettings &
   DistillSettings &
   Pick<ChannelAffinitySettings, keyof ChannelAffinitySettings>
 
@@ -56,6 +60,7 @@ export const defaultRequestPolicySettings: RequestPolicySettings = {
   'monitor_setting.auto_test_channel_minutes': 10,
   'monitor_setting.channel_test_concurrency': 1,
   'monitor_setting.channel_test_mode': 'scheduled_all',
+  'client_user_agent_setting.clients': '[]',
   'channel_affinity_setting.enabled': false,
   'channel_affinity_setting.session_mode': '',
   'channel_affinity_setting.switch_on_success': true,

@@ -40,6 +40,7 @@ import type {
   ChannelBalanceResponse,
   ChannelOpsResponse,
   ChannelTestResponse,
+  ClientUserAgent,
   CopyChannelParams,
   CopyChannelResponse,
   FetchModelsResponse,
@@ -241,6 +242,17 @@ export async function getChannelDefaultBaseURLs(): Promise<
     success: boolean
     data: Partial<Record<number, string>>
   }>('/api/channel/default_base_urls')
+  return requireServerSuccess(response.data).data
+}
+
+/**
+ * The administrator's own clients offered for a channel's allowed User-Agents
+ */
+export async function getClientUserAgents(): Promise<ClientUserAgent[]> {
+  const response = await api.get<{
+    success: boolean
+    data: ClientUserAgent[]
+  }>('/api/channel/client_user_agents')
   return requireServerSuccess(response.data).data
 }
 

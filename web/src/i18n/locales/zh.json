@@ -7922,6 +7922,22 @@
     "Allowed User-Agents": "允许的 User-Agent",
     "Only for {{clients}}": "仅限 {{clients}}",
     "Select clients or add a custom User-Agent": "选择客户端，或添加自定义 User-Agent",
-    "Only requests whose User-Agent contains one of these values (case-insensitive) can use this channel. Leave empty to accept every client.": "仅 User-Agent 包含其中任一值（不区分大小写）的请求可以使用此渠道。留空则接受所有客户端。"
+    "Only requests whose User-Agent contains one of these values (case-insensitive) can use this channel. Leave empty to accept every client.": "仅 User-Agent 包含其中任一值（不区分大小写）的请求可以使用此渠道。留空则接受所有客户端。",
+    "Client User-Agents": "客户端 User-Agent",
+    "Clients added here appear in every channel's Allowed User-Agents list next to the built-in ones. A channel keeps the values it saved, so editing this list does not change saved channels.": "在这里添加的客户端会和内置客户端一起出现在每个渠道的「允许的 User-Agent」列表中。渠道保存的是选中时的值，修改这个列表不会改变已保存的渠道。",
+    "No clients added yet": "还没有添加客户端",
+    "Client name": "客户端名称",
+    "User-Agent value": "User-Agent 值",
+    "Delete client": "删除客户端",
+    "Add client": "添加客户端",
+    "Save clients": "保存客户端",
+    "Enter a client name": "请输入客户端名称",
+    "Enter a User-Agent value": "请输入 User-Agent 值",
+    "This User-Agent value is already listed": "这个 User-Agent 值已经在列表中",
+    "Invalid client User-Agent list: {{error}}": "客户端 User-Agent 列表格式无效：{{error}}",
+    "At most {{count}} client User-Agents can be saved": "最多只能保存 {{count}} 个客户端 User-Agent",
+    "Each client needs a name and a User-Agent value": "每个客户端都需要填写名称和 User-Agent 值",
+    "A client name or User-Agent value is longer than {{count}} characters": "客户端名称或 User-Agent 值超过 {{count}} 个字符",
+    "The User-Agent value {{value}} is listed more than once": "User-Agent 值 {{value}} 在列表中重复出现"
   }
 }

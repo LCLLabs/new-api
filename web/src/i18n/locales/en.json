@@ -7922,6 +7922,22 @@
     "Allowed User-Agents": "Allowed User-Agents",
     "Only for {{clients}}": "Only for {{clients}}",
     "Select clients or add a custom User-Agent": "Select clients or add a custom User-Agent",
-    "Only requests whose User-Agent contains one of these values (case-insensitive) can use this channel. Leave empty to accept every client.": "Only requests whose User-Agent contains one of these values (case-insensitive) can use this channel. Leave empty to accept every client."
+    "Only requests whose User-Agent contains one of these values (case-insensitive) can use this channel. Leave empty to accept every client.": "Only requests whose User-Agent contains one of these values (case-insensitive) can use this channel. Leave empty to accept every client.",
+    "Client User-Agents": "Client User-Agents",
+    "Clients added here appear in every channel's Allowed User-Agents list next to the built-in ones. A channel keeps the values it saved, so editing this list does not change saved channels.": "Clients added here appear in every channel's Allowed User-Agents list next to the built-in ones. A channel keeps the values it saved, so editing this list does not change saved channels.",
+    "No clients added yet": "No clients added yet",
+    "Client name": "Client name",
+    "User-Agent value": "User-Agent value",
+    "Delete client": "Delete client",
+    "Add client": "Add client",
+    "Save clients": "Save clients",
+    "Enter a client name": "Enter a client name",
+    "Enter a User-Agent value": "Enter a User-Agent value",
+    "This User-Agent value is already listed": "This User-Agent value is already listed",
+    "Invalid client User-Agent list: {{error}}": "Invalid client User-Agent list: {{error}}",
+    "At most {{count}} client User-Agents can be saved": "At most {{count}} client User-Agents can be saved",
+    "Each client needs a name and a User-Agent value": "Each client needs a name and a User-Agent value",
+    "A client name or User-Agent value is longer than {{count}} characters": "A client name or User-Agent value is longer than {{count}} characters",
+    "The User-Agent value {{value}} is listed more than once": "The User-Agent value {{value}} is listed more than once"
   }
 }

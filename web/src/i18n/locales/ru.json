@@ -7922,6 +7922,22 @@
     "Allowed User-Agents": "Разрешённые User-Agent",
     "Only for {{clients}}": "Только для {{clients}}",
     "Select clients or add a custom User-Agent": "Выберите клиентов или добавьте свой User-Agent",
-    "Only requests whose User-Agent contains one of these values (case-insensitive) can use this channel. Leave empty to accept every client.": "Этот канал могут использовать только запросы, User-Agent которых содержит одно из этих значений (без учёта регистра). Оставьте пустым, чтобы принимать любых клиентов."
+    "Only requests whose User-Agent contains one of these values (case-insensitive) can use this channel. Leave empty to accept every client.": "Этот канал могут использовать только запросы, User-Agent которых содержит одно из этих значений (без учёта регистра). Оставьте пустым, чтобы принимать любых клиентов.",
+    "Client User-Agents": "User-Agent клиентов",
+    "Clients added here appear in every channel's Allowed User-Agents list next to the built-in ones. A channel keeps the values it saved, so editing this list does not change saved channels.": "Добавленные здесь клиенты появляются в списке «Разрешённые User-Agent» каждого канала рядом со встроенными. Канал хранит сохранённые значения, поэтому изменение этого списка не меняет уже сохранённые каналы.",
+    "No clients added yet": "Клиенты ещё не добавлены",
+    "Client name": "Название клиента",
+    "User-Agent value": "Значение User-Agent",
+    "Delete client": "Удалить клиента",
+    "Add client": "Добавить клиента",
+    "Save clients": "Сохранить клиентов",
+    "Enter a client name": "Введите название клиента",
+    "Enter a User-Agent value": "Введите значение User-Agent",
+    "This User-Agent value is already listed": "Это значение User-Agent уже есть в списке",
+    "Invalid client User-Agent list: {{error}}": "Неверный список User-Agent клиентов: {{error}}",
+    "At most {{count}} client User-Agents can be saved": "Можно сохранить не более {{count}} User-Agent клиентов",
+    "Each client needs a name and a User-Agent value": "У каждого клиента должны быть название и значение User-Agent",
+    "A client name or User-Agent value is longer than {{count}} characters": "Название клиента или значение User-Agent длиннее {{count}} символов",
+    "The User-Agent value {{value}} is listed more than once": "Значение User-Agent {{value}} встречается в списке несколько раз"
   }
 }

@@ -7922,6 +7922,22 @@
     "Allowed User-Agents": "允許的 User-Agent",
     "Only for {{clients}}": "僅限 {{clients}}",
     "Select clients or add a custom User-Agent": "選擇用戶端，或新增自訂 User-Agent",
-    "Only requests whose User-Agent contains one of these values (case-insensitive) can use this channel. Leave empty to accept every client.": "僅 User-Agent 包含其中任一值（不區分大小寫）的請求可以使用此渠道。留空則接受所有用戶端。"
+    "Only requests whose User-Agent contains one of these values (case-insensitive) can use this channel. Leave empty to accept every client.": "僅 User-Agent 包含其中任一值（不區分大小寫）的請求可以使用此渠道。留空則接受所有用戶端。",
+    "Client User-Agents": "用戶端 User-Agent",
+    "Clients added here appear in every channel's Allowed User-Agents list next to the built-in ones. A channel keeps the values it saved, so editing this list does not change saved channels.": "在這裡新增的用戶端會和內建用戶端一起出現在每個管道的「允許的 User-Agent」清單中。管道儲存的是選取時的值，修改這個清單不會改變已儲存的管道。",
+    "No clients added yet": "尚未新增用戶端",
+    "Client name": "用戶端名稱",
+    "User-Agent value": "User-Agent 值",
+    "Delete client": "刪除用戶端",
+    "Add client": "新增用戶端",
+    "Save clients": "儲存用戶端",
+    "Enter a client name": "請輸入用戶端名稱",
+    "Enter a User-Agent value": "請輸入 User-Agent 值",
+    "This User-Agent value is already listed": "這個 User-Agent 值已在清單中",
+    "Invalid client User-Agent list: {{error}}": "用戶端 User-Agent 清單格式無效：{{error}}",
+    "At most {{count}} client User-Agents can be saved": "最多只能儲存 {{count}} 個用戶端 User-Agent",
+    "Each client needs a name and a User-Agent value": "每個用戶端都需要填寫名稱和 User-Agent 值",
+    "A client name or User-Agent value is longer than {{count}} characters": "用戶端名稱或 User-Agent 值超過 {{count}} 個字元",
+    "The User-Agent value {{value}} is listed more than once": "User-Agent 值 {{value}} 在清單中重複出現"
   }
 }

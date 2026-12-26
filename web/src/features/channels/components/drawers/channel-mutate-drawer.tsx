@@ -135,6 +135,7 @@ import {
   getAllModels,
   getChannel,
   getChannelDefaultBaseURLs,
+  getClientUserAgents,
   getGroups,
   getPrefillGroups,
   getTaskPluginOptions,
@@ -586,6 +587,13 @@ export function ChannelMutateDrawer({
     queryFn: () => getChannelDefaultBaseURLs().catch(() => null),
     enabled: open,
     staleTime: 5 * 60 * 1000,
+  })
+
+  const { data: customClients } = useQuery({
+    queryKey: channelsQueryKeys.clientUserAgents(),
+    // Without the list the built-in clients and typed values still work.
+    queryFn: () => getClientUserAgents().catch(() => []),
+    enabled: open,
   })
 
   // Fetch channel details if editing
@@ -3744,6 +3752,7 @@ export function ChannelMutateDrawer({
                     <AllowedUserAgentsSelect
                       value={field.value ?? []}
                       onChange={field.onChange}
+                      customClients={customClients}
                       disabled={sensitiveLocked}
                     />
                   </FormControl>
